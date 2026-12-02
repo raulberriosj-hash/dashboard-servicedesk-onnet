@@ -1,0 +1,100 @@
+/* =========================================================
+   DATOS DE EJEMPLO (mock)
+   Todo lo de este archivo se reemplaza por las respuestas
+   reales de la automatización / APIs. Los valores son
+   consistentes entre sí para revisar la interfaz.
+   ========================================================= */
+const MIN = 60000;
+const NOW0 = Date.now();
+const SLA_MIN = 10;
+
+/* Estado operativo general */
+const state = {
+  routing: 'smart',      // 'smart' | 'general'  (entrada de llamadas)
+  manual: false,         // modo manual activo
+  enlace: true,          // enlace con la central operativo
+  ivr: true,             // IVR operativo (false = se opera por MicroSIP)
+  callWaiting: true,     // hay una llamada esperando en un ticket sin asignar
+  lastCheck: Date.now(), // última verificación de salud
+  /* Pasos del flujo de la automatización, en orden.
+     Pasos y orden provisorios: el detalle se completa con el flujo de Elvis. */
+  steps: [
+    { id: 'mail',  short: 'Correo',         name: 'Correo',                 sub: 'Lectura de buzón',        owner: 'Inelcom',   icon: 'mail',   up: true },
+    { id: 'rpa',   short: 'RPA',            name: 'RPA',                    sub: 'Robot de captura',        owner: 'Inelcom',   icon: 'bot',    up: true },
+    { id: 'gw',    short: 'Gateway',        name: 'Gateway Inelcom',        sub: 'Intermediación',          owner: 'Inelcom',   icon: 'server', up: true },
+    { id: 'apiq',  short: 'Onnet Consulta', name: 'API Onnet · Consulta',   sub: 'Consulta de ticket',      owner: 'Onnet',     icon: 'code',   up: true },
+    { id: 'apid',  short: 'Disponibilidad', name: 'API Disponibilidad',     sub: 'Estado de especialistas', owner: 'U Contact', icon: 'headset', up: true },
+    { id: 'motor', short: 'Asignador',      name: 'Motor de asignación',    sub: 'Reglas de reparto',       owner: 'Inelcom',   icon: 'share',  up: true },
+    { id: 'apia',  short: 'Onnet Registro', name: 'API Onnet · Asignación', sub: 'Escritura en ticket',     owner: 'Onnet',     icon: 'clip',   up: true },
+  ]
+};
+state.steps.forEach(s => { s.downSince = null; });
+
+/* Errores de ejemplo por paso (se reemplazan con el error real) */
+const SAMPLE_ERR = {
+  mail:  'IMAP: AUTHENTICATIONFAILED — credenciales rechazadas por el servidor',
+  rpa:   'RPA-ERR-112: el robot no respondió al heartbeat (timeout 60s)',
+  gw:    'HTTP 502 Bad Gateway — upstream sin respuesta',
+  apiq:  'HTTP 503 Service Unavailable — GET /tickets/{id} (timeout 30s)',
+  apid:  'HTTP 401 Unauthorized — token U Contact expirado',
+  motor: 'Excepción no controlada: AssignmentEngine.pick() sin especialistas elegibles',
+  apia:  'HTTP 500 Internal Server Error — PUT /tickets/{id}/assignee',
+};
+
+/* Especialistas.  st: disponible | ocupado | no_disponible | desconectado */
+const SPECS = [
+  { name: 'Camila Ruiz',     st: 'ocupado',       sub: 'En llamada',    tickets: 2, callMs: 10.5 * MIN },
+  { name: 'Andrés Gómez',    st: 'ocupado',       sub: 'Ticket activo', tickets: 1 },
+  { name: 'Lucía Martínez',  st: 'ocupado',       sub: 'En llamada',    tickets: 2, callMs: 4.2 * MIN },
+  { name: 'Valentina Pérez', st: 'disponible',    tickets: 1 },
+  { name: 'Juan Ruiz',       st: 'disponible',    tickets: 0 },
+  { name: 'Felipe Ríos',     st: 'no_disponible', sub: 'Almuerzo', tickets: 1 },
+  { name: 'Diego Sánchez',   st: 'desconectado',  tickets: 0 },
+];
+
+const yest  = new Date(NOW0 - 24 * 60 * MIN); yest.setHours(15, 20, 0, 0);
+const yest2 = new Date(NOW0 - 24 * 60 * MIN); yest2.setHours(9, 42, 0, 0);
+
+/* Modelo de ticket
+   q           → cola: wait (en espera) | asg (asignado) | out (fuera de SLA) | hist (historial)
+   st          → estado en la cola de espera: espera | curso
+   start       → base del tiempo VISIBLE (se reinicia al reaperturar)
+   originalAt  → fecha de ingreso original (se guarda, no se muestra como reloj)
+   reopenCount → n° de reaperturas
+   call        → none | waiting | active | alert | ended
+   esp         → especialistas: m = 'call' (en llamada) | 'ticket' (dueño del ticket)
+   origen      → API | manual                                             */
+let TICKETS = [
+  // En espera de asignar
+  { id: 'CS12850', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 7.5 * MIN, sla: SLA_MIN, call: 'waiting', callSince: NOW0 - 42000, caller: '+56 9 8123 4471' },
+  { id: 'CS12851', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Reaperturado', start: NOW0 - 1.5 * MIN, sla: SLA_MIN, call: 'none', originalAt: yest.getTime(), reopenCount: 1 },
+  { id: 'CS12852', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Devuelto', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Juan Ruiz', m: 'call' }], origen: 'API' },
+  { id: 'CS12853', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Consulta', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'ended', esp: [{ n: 'Felipe Ríos', m: 'call' }], origen: 'API' },
+  // Asignados
+  { id: 'CS12846', q: 'asg', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 4.1 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Camila Ruiz', m: 'ticket' }], origen: 'API', pendingChange: true },
+  { id: 'CS12847', q: 'asg', vno: 'Telefónica', tipo: 'Consulta', start: NOW0 - 6.2 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Andrés Gómez', m: 'ticket' }], origen: 'manual' },
+  { id: 'CS12848', q: 'asg', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 8.1 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest2.getTime(), reopenCount: 2 },
+  { id: 'CS12849', q: 'asg', vno: 'Vtr', tipo: 'Consulta', start: NOW0 - 5.4 * MIN, sla: SLA_MIN, call: 'ended', esp: [{ n: 'Valentina Pérez', m: 'ticket' }], origen: 'API' },
+  // Fuera de SLA
+  { id: 'CS12841', q: 'out', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 28.7 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest.getTime(), reopenCount: 1 },
+  { id: 'CS12842', q: 'out', vno: 'Entel', tipo: 'Nuevo', start: NOW0 - 28.7 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Lucía Martínez', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API' },
+  // Historial
+  { id: 'CS12838', q: 'hist', vno: 'Entel', slaTag: 'in', curso: '9:53', change: '5 min 12 seg', esp: [{ n: 'Santiago Torres', m: 'ticket' }], origen: 'API', call: 'ended' },
+  { id: 'CS12839', q: 'hist', vno: 'Telefónica', slaTag: 'out', curso: '12:53', change: '4 min 43 seg', esp: [{ n: 'Diego Sánchez', m: 'ticket' }], origen: 'manual', call: 'ended' },
+  { id: 'CS12840', q: 'hist', vno: 'Entel', slaTag: 'in', curso: '8:12', change: '7 min 01 seg', esp: [{ n: 'Cristóbal Pinto', m: 'ticket' }], origen: 'manual', call: 'none' },
+];
+
+/* Llamadas ingresadas mediante ticket, por VNO (gestión / consulta) */
+const VNO = [
+  { n: 'ClaroVTR', g: 15, c: 15 },
+  { n: 'TIGO', g: 1, c: 2 },
+];
+
+/* Métricas de llamadas de hoy */
+const CALLS = { atendidas: 20, abandonadas: 1 };
+const RATES = [
+  { l: 'Nivel de servicio', i: 'headset',       cls: 't-green',  c: 'var(--text-success)', v: '98,6%', d: 'Llamadas atendidas dentro del umbral de espera definido.' },
+  { l: 'Resolución',        i: 'check-circle',  cls: 't-green',  c: 'var(--text-success)', v: '92,9%', d: 'Llamadas resueltas en el primer contacto.' },
+  { l: 'Atención',          i: 'clip',          cls: 't-violet', c: 'var(--support-600)',  v: '95,9%', d: 'Llamadas atendidas sobre el total ofrecido.' },
+  { l: 'Abandono',          i: 'phone-missed',  cls: 't-red',    c: 'var(--text-error)',   v: '2%',    d: 'Llamadas en que el cliente cortó antes de ser atendido.' },
+];
