@@ -24,8 +24,8 @@ Luego abrir http://localhost:8765. La tipografía Inter se carga desde Google Fo
 
 ## Reglas de negocio que muestra la interfaz
 
-- **Integridad de la automatización:** el flujo es secuencial (Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación). Si un paso cae, la automatización queda *Interrumpida* aunque el resto esté al 100%.
-- **Enlace e IVR** se monitorean aparte del flujo. IVR caído = se opera por MicroSIP.
+- **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* (caído = se opera por MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado, como contexto: entrada de llamadas (Smart routing / Cola general) y modo manual.
+- **Falla:** al hacer clic en un ítem caído se abre un modal con el **responsable de la falla (Onnet o Inelcom)**, qué falló (pasos caídos, error reportado) y qué hacer. El responsable de cada paso está en `resp` de `js/data.js`.
 - **SLA de 10 min.** Tiempo restante en verde sobre 50%, naranjo entre 25 y 50%, rojo bajo 25% o vencido (`timeColor` en `app.js`).
 - **Reapertura:** el reloj visible vuelve a cero; la fecha de ingreso original y el n° de reaperturas se guardan y se ven en el detalle del ticket.
 - **Asignar / reasignar** está disponible en cada ticket y en los detalles de ticket e indicador. La reasignación pide motivo.
@@ -34,8 +34,10 @@ Luego abrir http://localhost:8765. La tipografía Inter se carga desde Google Fo
 ## Pendiente
 
 - Detalle de cada paso (errores esperados, criterio de modo manual, contacto de escalamiento): se completa cuando Elvis comparta el flujo.
-- Fuente del monitoreo de Enlace e IVR.
+- Responsables por confirmar: API Disponibilidad (U Contact) e IVR quedaron como Onnet; Aplicaciones y ambos enlaces como Inelcom.
+- Qué aplicaciones se monitorean y cómo; fuente del monitoreo del IVR.
+- Pasos de "Qué hacer" para cada falla (hoy son texto de ejemplo).
 
 ## Solo prototipo
 
-El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlace, modo manual, llamada esperando). No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
+El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, aplicaciones, modo manual, llamada esperando, sin fuera de SLA). No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.

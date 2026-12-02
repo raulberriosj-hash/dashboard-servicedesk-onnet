@@ -12,20 +12,29 @@ const SLA_MIN = 10;
 const state = {
   routing: 'smart',      // 'smart' | 'general'  (entrada de llamadas)
   manual: false,         // modo manual activo
-  enlace: true,          // enlace con la central operativo
   ivr: true,             // IVR operativo (false = se opera por MicroSIP)
+  ivrResp: 'Onnet',      // responsable si el IVR cae (por confirmar)
+  /* Aplicaciones que usan los especialistas. Qué se monitorea y quién responde: por definir */
+  /* Enlaces con la central: Movistar es el principal y GTD el respaldo.
+     resp = a quién corresponde gestionar la falla (por confirmar) */
+  links: [
+    { id: 'movistar', name: 'Movistar', role: 'Principal', resp: 'Inelcom', up: true },
+    { id: 'gtd',      name: 'GTD',      role: 'Respaldo',  resp: 'Inelcom', up: true },
+  ],
+  apps: { up: true, resp: 'Inelcom', failed: 'Aplicación sin respuesta (detalle por definir)' },
   callWaiting: true,     // hay una llamada esperando en un ticket sin asignar
   lastCheck: Date.now(), // última verificación de salud
   /* Pasos del flujo de la automatización, en orden.
-     Pasos y orden provisorios: el detalle se completa con el flujo de Elvis. */
+     owner = sistema dueño del paso; resp = a quién corresponde la falla (Onnet | Inelcom).
+     Pasos, orden y responsables provisorios: se confirman con el flujo de Elvis. */
   steps: [
-    { id: 'mail',  short: 'Correo',         name: 'Correo',                 sub: 'Lectura de buzón',        owner: 'Inelcom',   icon: 'mail',   up: true },
-    { id: 'rpa',   short: 'RPA',            name: 'RPA',                    sub: 'Robot de captura',        owner: 'Inelcom',   icon: 'bot',    up: true },
-    { id: 'gw',    short: 'Gateway',        name: 'Gateway Inelcom',        sub: 'Intermediación',          owner: 'Inelcom',   icon: 'server', up: true },
-    { id: 'apiq',  short: 'Onnet Consulta', name: 'API Onnet · Consulta',   sub: 'Consulta de ticket',      owner: 'Onnet',     icon: 'code',   up: true },
-    { id: 'apid',  short: 'Disponibilidad', name: 'API Disponibilidad',     sub: 'Estado de especialistas', owner: 'U Contact', icon: 'headset', up: true },
-    { id: 'motor', short: 'Asignador',      name: 'Motor de asignación',    sub: 'Reglas de reparto',       owner: 'Inelcom',   icon: 'share',  up: true },
-    { id: 'apia',  short: 'Onnet Registro', name: 'API Onnet · Asignación', sub: 'Escritura en ticket',     owner: 'Onnet',     icon: 'clip',   up: true },
+    { id: 'mail',  short: 'Correo',         name: 'Correo',                 sub: 'Lectura de buzón',        owner: 'Inelcom',   icon: 'mail',   resp: 'Inelcom', up: true },
+    { id: 'rpa',   short: 'RPA',            name: 'RPA',                    sub: 'Robot de captura',        owner: 'Inelcom',   icon: 'bot',    resp: 'Inelcom', up: true },
+    { id: 'gw',    short: 'Gateway',        name: 'Gateway Inelcom',        sub: 'Intermediación',          owner: 'Inelcom',   icon: 'server', resp: 'Inelcom', up: true },
+    { id: 'apiq',  short: 'Onnet Consulta', name: 'API Onnet · Consulta',   sub: 'Consulta de ticket',      owner: 'Onnet',     icon: 'code',   resp: 'Onnet', up: true },
+    { id: 'apid',  short: 'Disponibilidad', name: 'API Disponibilidad',     sub: 'Estado de especialistas', owner: 'U Contact', icon: 'headset', resp: 'Onnet', up: true },
+    { id: 'motor', short: 'Asignador',      name: 'Motor de asignación',    sub: 'Reglas de reparto',       owner: 'Inelcom',   icon: 'share',  resp: 'Inelcom', up: true },
+    { id: 'apia',  short: 'Onnet Registro', name: 'API Onnet · Asignación', sub: 'Escritura en ticket',     owner: 'Onnet',     icon: 'clip',   resp: 'Onnet', up: true },
   ]
 };
 state.steps.forEach(s => { s.downSince = null; });

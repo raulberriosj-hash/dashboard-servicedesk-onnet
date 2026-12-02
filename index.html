@@ -85,29 +85,21 @@
         <span class="eyebrow">ONNET · SERVICEDESK</span>
         <h1>Dashboard ServiceDesk</h1>
       </div>
-      <div class="header-right">
-        <!-- Resumen del Centro de operación: entrada de llamadas, modo manual, enlace, IVR -->
-        <button class="ops-btn" id="ops-btn" onclick="toggleDrawer(true)" aria-label="Abrir centro de operación"></button>
-      </div>
     </header>
 
-    <!-- Banners: automatización caída / modo manual / IVR caído / enlace caído -->
+    <!-- Banners: automatización caída / modo manual / IVR caído / aplicaciones con falla -->
     <div class="banners" id="banners"></div>
 
-    <!-- ================= 1 · INTEGRIDAD DE LA AUTOMATIZACIÓN ================= -->
-    <section class="card integrity" id="integrity" aria-label="Integridad de la automatización"></section>
+    <!-- ================= ESTADO DEL SERVICIO =================
+         Checklist con luz verde/roja: automatización, IVR, aplicaciones.
+         En la cabecera, como contexto: entrada de llamadas y modo manual. -->
+    <section class="card" id="status" aria-label="Estado del servicio"></section>
 
-    <!-- ================= KPIs + ALERTAS ================= -->
-    <div class="row-kpi">
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-file"/></svg>Indicadores de tickets</h2></div>
-        <div class="tiles kpis" id="kpis"></div>
-      </section>
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--error-600)" aria-hidden="true"><use href="#i-alert"/></svg>Alertas operativas</h2></div>
-        <div class="tiles two" id="alerts"></div>
-      </section>
-    </div>
+    <!-- ================= INDICADORES DE TICKETS ================= -->
+    <section class="card">
+      <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-file"/></svg>Indicadores de tickets</h2></div>
+      <div class="tiles kpis" id="kpis"></div>
+    </section>
 
     <!-- ================= LLAMADAS FUERA DE SLA (solo si hay) ================= -->
     <section class="card" id="outsla-card">
@@ -152,18 +144,6 @@
     </div>
   </main>
 </div>
-
-<!-- Panel lateral: Centro de operación -->
-<div class="scrim" id="scrim" onclick="toggleDrawer(false)"></div>
-<aside class="drawer" id="drawer" aria-label="Centro de operación">
-  <div class="d-head">
-    <svg class="ic" width="24" height="24" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-sliders"/></svg>
-    <h3>Centro de operación</h3>
-    <button class="m-close" onclick="toggleDrawer(false)" aria-label="Cerrar"><svg class="ic" width="15" height="15" aria-hidden="true"><use href="#i-x"/></svg></button>
-  </div>
-  <span class="label">Estado operativo</span>
-  <div id="ops" style="display:flex;flex-direction:column;gap:12px"></div>
-</aside>
 
 <!-- Modal genérico -->
 <div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>

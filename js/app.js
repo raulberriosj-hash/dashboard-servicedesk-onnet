@@ -22,7 +22,7 @@ const isUnassigned = t => t.q === 'wait' && t.st === 'espera';
 /* Hay una llamada esperando en algún ticket sin asignar */
 const callWaitingNow = () => state.callWaiting && TICKETS.some(t => t.call === 'waiting');
 
-/* ---------- Indicadores ---------- */
+/* ---------- Indicadores de tickets (danger: se pinta en rojo cuando es > 0) ---------- */
 const KPIS = [
   { k: 'tpa', l: 'T. promedio de asignación', i: 'clock', c: 'var(--blue-support-500)', v: '4:30', d: 'Tiempo medio entre el ingreso del ticket y su asignación a un especialista (automática o manual), en la jornada.', f: t => t.q === 'asg' },
   { k: 'sla', l: 'Tickets dentro de SLA', i: 'check-circle', c: 'var(--text-success)', v: '6', d: 'Tickets atendidos antes de que venza su SLA.', f: t => t.q === 'asg' && remaining(t) > 0 },
@@ -32,14 +32,8 @@ const KPIS = [
   { k: 'esp', l: 'En espera de asignar', i: 'timer', c: 'var(--text-warning)', v: () => TICKETS.filter(isUnassigned).length, d: 'Tickets que aún no tienen especialista.', f: isUnassigned, flag: callWaitingNow },
   { k: 'pce', l: 'Pendientes cambio de estado', i: 'alert', c: 'var(--warning-600)', v: () => TICKETS.filter(t => t.pendingChange).length, d: 'Tickets asignados cuyo estado no se ha actualizado en el plazo esperado.', f: t => t.pendingChange },
   { k: 'ing', l: 'Tickets ingresados', i: 'history', c: 'var(--blue-support-500)', v: '20', d: 'Total de tickets que entraron hoy por cualquier canal.', f: t => t.q !== 'hist' && t.q !== 'off' },
+  { k: 'fsla', l: 'Fuera de SLA', i: 'clock', c: 'var(--text-error)', v: () => TICKETS.filter(t => t.q === 'out').length, d: 'Tickets que superaron su SLA y siguen abiertos.', f: t => t.q === 'out', danger: true },
   { k: 'cer', l: 'Tickets cerrados', i: 'phone', c: 'var(--text-tertiary)', v: '138', d: 'Tickets cerrados en el período.', f: t => t.q === 'hist' },
-];
-const anyDown = () => state.steps.some(s => !s.up);
-const ALERTS = [
-  { k: 'ven', l: 'Tickets vencidos', i: 'x-c', v: '0', d: 'Tickets cuyo plazo máximo de resolución expiró.', f: () => false },
-  { k: 'api', l: 'Error API', i: 'monitor', v: () => state.steps.filter(s => !s.up && /api|gw/.test(s.id)).length, d: 'Pasos de API o gateway con error en este momento.', steps: s => /api|gw/.test(s.id) },
-  { k: 'fal', l: 'Fallas asignación automática', i: 'user-x', v: () => anyDown() ? TICKETS.filter(isUnassigned).length : 0, d: 'Tickets que la automatización no pudo asignar y requieren acción manual.', f: t => anyDown() && isUnassigned(t) },
-  { k: 'fsla', l: 'Fuera de SLA', i: 'clock', v: () => TICKETS.filter(t => t.q === 'out').length, d: 'Tickets que superaron su SLA y siguen abiertos.', f: t => t.q === 'out' },
 ];
 const val = x => typeof x.v === 'function' ? x.v() : x.v;
 
@@ -49,103 +43,135 @@ const val = x => typeof x.v === 'function' ? x.v() : x.v;
 function renderBanners() {
   const b = [];
   const down = state.steps.filter(s => !s.up);
-  if (down.length) b.push(`<div class="banner red" role="alert">${icon('alert-c', 22)}<span class="grow"><b>Automatización interrumpida:</b> ${down.map(s => s.name).join(', ')} ${down.length > 1 ? 'están caídos' : 'está caído'}. Los tickets nuevos no se asignan automáticamente.</span><button onclick="openStep('${down[0].id}')">Ver qué hacer</button></div>`);
+  if (down.length) b.push(`<div class="banner red" role="alert">${icon('alert-c', 22)}<span class="grow"><b>Automatización interrumpida:</b> ${down.map(s => s.name).join(', ')} ${down.length > 1 ? 'están caídos' : 'está caído'}. Los tickets nuevos no se asignan automáticamente.</span><button onclick="openIssue('auto')">Ver qué hacer</button></div>`);
   if (state.manual) b.push(`<div class="banner amber" role="status">${icon('hand', 22)}<span class="grow"><b>Modo manual activo.</b> La asignación automática está detenida: los tickets se asignan desde este dashboard.</span></div>`);
-  if (!state.ivr) b.push(`<div class="banner red" role="alert">${icon('phone-missed', 22)}<span class="grow"><b>IVR caído, operando por MicroSIP.</b> Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span><button onclick="openOp('ivr')">Detalle</button></div>`);
-  if (!state.enlace) b.push(`<div class="banner red" role="alert">${icon('network', 22)}<span class="grow"><b>Enlace caído.</b> Sin conectividad con la central.</span><button onclick="openOp('enlace')">Detalle</button></div>`);
+  if (!state.ivr) b.push(`<div class="banner red" role="alert">${icon('phone-missed', 22)}<span class="grow"><b>IVR caído, operando por MicroSIP.</b> Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span><button onclick="openIssue('ivr')">Ver qué hacer</button></div>`);
+  const [lMain, lBk] = state.links;
+  if (!lMain.up && !lBk.up) b.push(`<div class="banner red" role="alert">${icon('network', 22)}<span class="grow"><b>Enlaces caídos:</b> ${lMain.name} y ${lBk.name} sin conexión. No hay conectividad con la central.</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
+  else if (!lMain.up) b.push(`<div class="banner amber" role="status">${icon('network', 22)}<span class="grow"><b>Enlace principal (${lMain.name}) caído:</b> operando por el respaldo (${lBk.name}).</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
+  else if (!lBk.up) b.push(`<div class="banner amber" role="status">${icon('network', 22)}<span class="grow"><b>Enlace de respaldo (${lBk.name}) caído:</b> el servicio funciona por ${lMain.name}, sin respaldo.</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
+  if (!state.apps.up) b.push(`<div class="banner red" role="alert">${icon('monitor', 22)}<span class="grow"><b>Falla en aplicaciones:</b> ${state.apps.failed}.</span><button onclick="openIssue('apps')">Ver qué hacer</button></div>`);
   $('#banners').innerHTML = b.join('');
 }
 
 /* =========================================================
-   1 · INTEGRIDAD DE LA AUTOMATIZACIÓN
+   ESTADO DEL SERVICIO
+   Checklist con luz verde/roja (automatización, IVR, aplicaciones)
+   + contexto (entrada de llamadas, modo manual).
    ========================================================= */
-function renderIntegrity() {
-  const up = state.steps.filter(s => s.up).length, n = state.steps.length;
-  const ok = up === n;
-  const head = `<div class="int-head">
-      <div class="int-title">${icon('flow', 20, 'var(--blue-support-500)')}Integridad de la automatización
-        <button class="info" title="Pasos y orden provisorios: el detalle se completa con el flujo de Elvis" aria-label="Ver detalle de la integridad" onclick="openGlobal()">${icon('info', 16)}</button></div>
-      <button class="status ${ok ? 'ok' : 'down'}" onclick="openGlobal()" aria-label="Automatización ${ok ? 'operativa' : 'interrumpida'}: ${up} de ${n} pasos operativos">
-        <span class="light" aria-hidden="true"></span>
-        <span><strong>${ok ? 'Operativa' : 'Interrumpida'}</strong><small>${up}/${n} pasos · verif. ${timeStr(new Date(state.lastCheck))}</small></span>
-      </button></div>`;
-  const label = s => `${s.name} (${s.owner}): ${s.up ? '100%, operativo' : '0%, caído'}`;
-  const body = `<div class="pipe-wrap"><div class="pipe">${state.steps.map((s, i) => `${i > 0 ? `<span class="link ${(!s.up || !state.steps[i - 1].up) ? 'broken' : ''}"></span>` : ''}
-      <button class="node ${s.up ? '' : 'down'}" title="${label(s)}" aria-label="${label(s)}" onclick="openStep('${s.id}')">
-        <span class="ico">${icon(s.up ? s.icon : 'alert-c', 17)}</span>
-        <span class="tx"><span class="nm">${s.short}</span><span class="pc">${s.up ? 100 : 0}%${s.up ? '' : '<small>hace ' + mmss(Date.now() - s.downSince) + '</small>'}</span></span>
-      </button>`).join('')}</div></div>`;
-  $('#integrity').innerHTML = head + body;
+const respTag = r => `<span class="resp resp-${r.toLowerCase()}">${r}</span>`;
+
+/* Un ítem por cosa monitoreada. resp = a quién corresponde la falla */
+function statusItems() {
+  const down = state.steps.filter(s => !s.up);
+  const n = state.steps.length;
+  return [
+    { k: 'auto', name: 'Automatización', icon: 'flow', ok: !down.length, okTxt: 'Operativa', downTxt: 'Interrumpida',
+      sub: down.length ? 'Falla en ' + down.map(s => s.short).join(', ') : `${n}/${n} pasos operativos`,
+      resp: [...new Set(down.map(s => s.resp))] },
+    { k: 'ivr', name: 'IVR', icon: 'dialpad', ok: state.ivr, okTxt: 'Operativo', downTxt: 'Caído',
+      sub: state.ivr ? 'Las llamadas pasan por el IVR' : 'Operando por MicroSIP', resp: [state.ivrResp] },
+    { k: 'links', ...linksStatus() },
+    { k: 'apps', name: 'Aplicaciones', icon: 'monitor', ok: state.apps.up, okTxt: 'Operativas', downTxt: 'Con falla',
+      sub: state.apps.up ? 'Sin incidencias' : state.apps.failed, resp: [state.apps.resp] },
+  ].map(i => ({ level: i.ok ? 'ok' : 'down', stateTxt: i.ok ? i.okTxt : i.downTxt, ...i }));
 }
 
-function openStep(id) {
-  const s = state.steps.find(x => x.id === id);
-  const head = `<div class="m-head">${icon(s.icon, 26, s.up ? 'var(--success-600)' : 'var(--error-600)')}<h3>${s.name} <small>· ${s.sub}</small></h3>
-    <span class="tag ${s.up ? 't-nuevo' : 't-dev'}">${s.up ? '100% · Operativo' : '0% · Caído'}</span>${closeBtn()}</div>`;
-  const contact = `<div class="box" style="width:100%"><div class="contact"><div class="av">${icon('phone', 20)}</div><div><b>${s.owner}</b></div></div></div>`;
-  let body;
-  if (s.up) {
-    body = `<div class="m-grid">
-      <div class="box green"><span class="label">Estado</span><b style="color:var(--text-success);font-size:18px">Operando normalmente</b><span class="muted">Última verificación ${timeStr(new Date(state.lastCheck))}</span></div>
-      <div class="m-sec"><span class="label">A quién contactar</span>${contact}</div></div>`;
-  } else {
-    body = `<div class="m-sec"><span class="label">Error reportado</span><code class="err">${SAMPLE_ERR[s.id]}</code></div>
-    <div class="box red"><span class="label">Qué falló</span><b style="color:var(--text-error)">${s.name} no responde</b><span class="muted">Caído desde las ${hhmm(new Date(s.downSince))} (hace ${mmss(Date.now() - s.downSince)})</span></div>
-    <div class="m-sec"><span class="label">A quién contactar</span>${contact}</div>`;
-  }
-  openModal(head + body, 'sm');
+/* Enlaces: si cae uno de los dos el servicio sigue (nivel warn); si caen ambos, cae (down) */
+function linksStatus() {
+  const [main, bk] = state.links;
+  const level = !main.up && !bk.up ? 'down' : (!main.up || !bk.up) ? 'warn' : 'ok';
+  const stateTxt = level === 'down' ? 'Caídos' : !main.up ? 'Por respaldo ' + bk.name : !bk.up ? 'Sin respaldo' : 'Operativos';
+  return { name: 'Enlaces', icon: 'network', ok: level === 'ok', level, stateTxt,
+    resp: [...new Set(state.links.filter(l => !l.up).map(l => l.resp))] };
 }
 
-function openGlobal() {
-  const rows = state.steps.map(s => `<tr class="clickable" onclick="openStep('${s.id}')"><td><b>${s.name}</b><br><small class="muted">${s.sub}</small></td><td>${s.owner}</td>
-    <td><span class="tag ${s.up ? 't-nuevo' : 't-dev'}">${s.up ? '100%' : '0%'}</span></td><td>${s.up ? 'Operativo' : 'Caído desde ' + hhmm(new Date(s.downSince))}</td><td>${icon('chevron', 20, 'var(--icon-secondary)')}</td></tr>`).join('');
-  openModal(`<div class="m-head">${icon('flow', 26, 'var(--blue-support-500)')}<h3>Integridad de la automatización</h3>${closeBtn()}</div>
-    <p class="muted" style="font-size:14px">El flujo es secuencial: si un paso cae, la cadena se corta y la automatización queda <b>interrumpida</b> aunque el resto esté al 100%. El porcentaje global indica cuántos pasos siguen operativos.</p>
-    <div class="pending-note">${icon('info', 18)}<span>Pasos y orden provisorios: el detalle de cada paso (errores, modo manual, contacto) se completa cuando Elvis comparta el flujo.</span></div>
-    <div class="table-wrap"><table class="dtable"><thead><tr><th>Paso</th><th>Responsable</th><th>Estado</th><th>Detalle</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`);
-}
-
-/* =========================================================
-   CENTRO DE OPERACIÓN (entrada de llamadas, modo manual, enlace, IVR)
-   ========================================================= */
-function renderOps() {
+function renderStatus() {
   const r = state.routing === 'smart';
-  $('#ops').innerHTML = `
-  <button class="op" onclick="openOp('routing')">
-    <span class="op-h">${icon('fork', 19, 'var(--blue-support-500)')}Entrada de llamadas</span>
-    <div class="seg"><span class="${!r ? 'on' : ''}">Cola general</span><span class="${r ? 'on' : ''}">Smart routing</span></div>
-    <span class="op-sub">Las llamadas están entrando por <b>${r ? 'Smart routing' : 'Cola general'}</b>.</span>
-  </button>
-  <button class="op ${state.manual ? 'state-warn' : 'state-off'}" onclick="openOp('manual')">
-    <span class="op-h">${icon('hand', 19, state.manual ? 'var(--warning-600)' : 'var(--icon-secondary)')}Modo manual</span>
-    <span class="op-val">${icon(state.manual ? 'toggle-on' : 'toggle-off', 32)}${state.manual ? 'Activo' : 'Inactivo'}</span>
-    <span class="op-sub">${state.manual ? 'La asignación automática está detenida.' : 'Los tickets se asignan automáticamente.'}</span>
-  </button>
-  <button class="op ${state.enlace ? 'state-ok' : 'state-down'}" onclick="openOp('enlace')">
-    <span class="op-h">${icon('network', 19, state.enlace ? 'var(--success-600)' : 'var(--error-600)')}Enlace</span>
-    <span class="op-val">${icon(state.enlace ? 'check-circle' : 'x-c', 22)}${state.enlace ? 'Operativo' : 'Caído'}</span>
-    <span class="op-sub">Monitoreo independiente de la automatización.</span>
-  </button>
-  <button class="op ${state.ivr ? 'state-ok' : 'state-down'}" onclick="openOp('ivr')">
-    <span class="op-h">${icon('dialpad', 19, state.ivr ? 'var(--success-600)' : 'var(--error-600)')}IVR</span>
-    <span class="op-val">${icon(state.ivr ? 'check-circle' : 'x-c', 22)}${state.ivr ? 'Operativo' : 'Caído'}</span>
-    ${state.ivr ? '<span class="op-sub">Las llamadas pasan por el IVR.</span>' : `<span class="microsip">${icon('phone', 14)}Operando por MicroSIP</span>`}
-  </button>`;
-
-  // Resumen en el header: el estado se ve sin abrir el panel
-  const issues = !state.enlace || !state.ivr;
-  const btn = $('#ops-btn');
-  btn.className = 'ops-btn' + (issues ? ' alert' : '');
-  btn.innerHTML = `${icon('sliders', 18, 'var(--blue-support-500)')}Operación<span class="sep"></span>
-    <span class="route" title="Entrada de llamadas">${icon('fork', 15)}${r ? 'Smart routing' : 'Cola general'}</span><span class="sep"></span>
-    <span class="ops-dots">
-      <span title="Modo manual: ${state.manual ? 'activo' : 'inactivo'}"><i class="${state.manual ? 'warn' : 'off'}"></i>Manual</span>
-      <span title="Enlace: ${state.enlace ? 'operativo' : 'caído'}"><i class="${state.enlace ? '' : 'down'}"></i>Enlace</span>
-      <span title="IVR: ${state.ivr ? 'operativo' : 'caído (MicroSIP)'}"><i class="${state.ivr ? '' : 'down'}"></i>${state.ivr ? 'IVR' : 'MicroSIP'}</span>
-    </span>${icon('chevron', 16, 'var(--icon-secondary)')}`;
+  $('#status').innerHTML = `
+    <div class="card-h">
+      <h2>${icon('check-circle', 26, 'var(--blue-support-500)')}Estado del servicio</h2>
+      <div class="ctx-bar">
+        <button class="ctx-item" onclick="openOp('routing')" aria-label="Entrada de llamadas: ${r ? 'Smart routing' : 'Cola general'}">
+          <span class="ctx-lbl">Entrada de llamadas</span>
+          <span class="segv" aria-hidden="true"><span class="${r ? 'on' : ''}">Smart routing</span><span class="${r ? '' : 'on'}">Cola general</span></span>
+        </button>
+        <button class="ctx-item" onclick="openOp('manual')" aria-label="Modo manual: ${state.manual ? 'activo' : 'inactivo'}">
+          <span class="ctx-lbl">Modo manual</span>
+          <span class="chip ${state.manual ? 'on' : ''}">${icon('hand', 14)}${state.manual ? 'Activo' : 'Inactivo'}</span>
+        </button>
+      </div>
+    </div>
+    <div class="checks">${statusItems().map(i => `
+      <button class="check ${i.level}" onclick="openIssue('${i.k}')" aria-label="${i.name}: ${i.stateTxt}${i.ok ? '' : '. Responsable: ' + i.resp.join(' y ')}">
+        <span class="light" aria-hidden="true"></span>
+        <b class="ck-name">${i.name}</b>
+        ${i.ok ? '' : i.resp.map(respTag).join('')}
+        <span class="ck-state">${i.stateTxt}</span>
+      </button>`).join('')}
+    </div>`;
 }
-function toggleDrawer(open) { $('#drawer').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); }
 
+/* Modal de un ítem: responsable → qué falló → qué hacer */
+function openIssue(k) {
+  const it = statusItems().find(i => i.k === k);
+  const tone = { ok: ['var(--success-600)', 't-nuevo'], warn: ['var(--warning-600)', 't-reap'], down: ['var(--error-600)', 't-dev'] }[it.level];
+  const head = `<div class="m-head">${icon(it.icon, 26, tone[0])}<h3>${it.name}</h3>
+    <span class="tag ${tone[1]}">${it.stateTxt}</span>${closeBtn()}</div>`;
+  const flow = k === 'auto' ? `<div class="m-sec"><span class="label">Flujo de la automatización</span>
+    <div class="flow">${state.steps.map(s => `<span class="${s.up ? '' : 'off'}" title="${s.name} · responsable ${s.resp}">${icon(s.up ? 'check' : 'x', 12)}${s.short}</span>`).join('')}</div></div>` : '';
+
+  if (it.ok) {
+    openModal(head + `<div class="box green" style="width:100%"><b style="color:var(--text-success);font-size:18px">Operando normalmente</b><span class="muted">Última verificación ${timeStr(new Date(state.lastCheck))}</span></div>${flow}`, 'sm');
+    return;
+  }
+
+  const both = it.resp.length > 1;
+  const respMsg = both ? 'La falla involucra pasos de Onnet y de Inelcom: cada uno debe revisar su parte.'
+    : it.resp[0] === 'Onnet' ? 'La falla está del lado de Onnet: hay que escalarla a su equipo. Contacto de escalamiento por definir.'
+    : 'La falla está del lado de Inelcom: la resuelve el equipo interno. Contacto de escalamiento por definir.';
+
+  let failed;
+  if (k === 'auto') {
+    failed = state.steps.filter(s => !s.up).map(s => `<div class="fail">
+      <div class="fail-top">${icon(s.icon, 18, 'var(--error-600)')}<b>${s.name}</b><span class="muted">· ${s.sub}</span><span style="margin-left:auto">${respTag(s.resp)}</span></div>
+      <span class="muted">Caído desde las ${hhmm(new Date(s.downSince))} (hace ${mmss(Date.now() - s.downSince)}) · sistema: ${s.owner}</span>
+      <code class="err">${SAMPLE_ERR[s.id]}</code></div>`).join('');
+  } else if (k === 'ivr') {
+    failed = `<div class="fail"><div class="fail-top">${icon('dialpad', 18, 'var(--error-600)')}<b>El IVR no responde</b></div>
+      <span class="muted">Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span>
+      <span class="microsip">${icon('phone', 14)}Operando por MicroSIP</span></div>`;
+  } else if (k === 'links') {
+    const [main, bk] = state.links;
+    const msg = it.level === 'down' ? 'Ambos enlaces están caídos: no hay conectividad con la central.'
+      : !main.up ? `El enlace principal (${main.name}) está caído. El servicio sigue funcionando por el respaldo (${bk.name}), pero sin redundancia.`
+      : `El enlace de respaldo (${bk.name}) está caído. El servicio funciona por ${main.name}, pero no hay respaldo si falla.`;
+    failed = `<p class="muted" style="font-size:14px">${msg}</p>` + state.links.map(l => l.up
+      ? `<div class="box green" style="width:100%;flex-direction:row;align-items:center;gap:10px">${icon('check-circle', 18, 'var(--success-600)')}<b>${l.name}</b><span class="muted">· ${l.role}</span><b style="margin-left:auto;color:var(--text-success)">Operativo</b></div>`
+      : `<div class="fail"><div class="fail-top">${icon('network', 18, 'var(--error-600)')}<b>${l.name}</b><span class="muted">· ${l.role}</span><span style="margin-left:auto">${respTag(l.resp)}</span></div>
+          <span class="muted">Proveedor a contactar: <b>${l.name}</b> <span class="placeholder">(n° de soporte por definir)</span></span></div>`).join('');
+  } else {
+    failed = `<div class="fail"><div class="fail-top">${icon('monitor', 18, 'var(--error-600)')}<b>${state.apps.failed}</b></div>
+      <span class="placeholder">Qué aplicaciones se monitorean y cómo: por definir.</span></div>`;
+  }
+
+  openModal(head + `
+    <div class="resp-block">
+      <div class="who"><span class="label">Responsable de la falla</span><div class="tags">${it.resp.map(respTag).join('')}</div></div>
+      <p>${respMsg}</p>
+    </div>
+    <div class="m-sec"><span class="label">Qué falló</span><div class="fail-list">${failed}</div></div>
+    ${flow}
+    <div class="m-sec"><span class="label">Qué hacer</span>
+      <ol class="todo">
+        <li>Paso 1 de la solución <span class="placeholder">(por definir)</span></li>
+        <li>Paso 2 de la solución <span class="placeholder">(por definir)</span></li>
+        <li>Si no se resuelve, escalar a ${it.resp.join(' / ')} <span class="placeholder">(contacto por definir)</span></li>
+      </ol>
+    </div>`, 'sm');
+}
+
+/* Contexto: entrada de llamadas y modo manual (solo informativo) */
 function openOp(k) {
   const H = (ic, t, color) => `<div class="m-head">${icon(ic, 26, color)}<h3>${t}</h3>${closeBtn()}</div>`;
   let html;
@@ -160,37 +186,22 @@ function openOp(k) {
       <div class="m-sec"><span class="label">Llamadas de hoy por vía</span><table class="dtable"><thead><tr><th>Vía</th><th>Llamadas</th><th>Desde</th></tr></thead><tbody>
       <tr><td>Smart routing</td><td><b>${r ? 21 : 14}</b></td><td>${r ? '08:00' : '08:00 – 10:12'}</td></tr><tr><td>Cola general</td><td><b>${r ? 0 : 7}</b></td><td>${r ? '—' : '10:12'}</td></tr></tbody></table></div>
       <div class="pending-note">${icon('lock', 18)}<span>El cambio de vía no se hace desde el dashboard (fuera de alcance por ahora).</span></div>`;
-  } else if (k === 'manual') {
+  } else {
     html = H('hand', 'Modo manual', state.manual ? 'var(--warning-600)' : 'var(--icon-secondary)') + `
       <div class="box ${state.manual ? 'amber' : ''}"><b style="font-size:18px;color:${state.manual ? 'var(--text-warning)' : 'var(--text-tertiary)'}">${state.manual ? 'Activo' : 'Inactivo'}</b>
-      <span class="muted">${state.manual ? 'Activado a las 10:41. Mientras esté activo, cada ticket en espera debe asignarse con el botón “Asignar ticket”.' : 'La automatización está asignando los tickets. Si un paso del flujo cae, el detalle del paso indica si corresponde pasar a modo manual.'}</span></div>
+      <span class="muted">${state.manual ? 'Activado a las 10:41. Mientras esté activo, cada ticket en espera debe asignarse con el botón “Asignar”.' : 'La automatización está asignando los tickets.'}</span></div>
       <div class="pending-note">${icon('lock', 18)}<span>Activar o desactivar el modo manual desde aquí no está contemplado por ahora; el dashboard solo informa el estado.</span></div>`;
-  } else {
-    const ok = k === 'ivr' ? state.ivr : state.enlace;
-    const name = k === 'ivr' ? 'IVR' : 'Enlace';
-    html = H(k === 'ivr' ? 'dialpad' : 'network', name, ok ? 'var(--success-600)' : 'var(--error-600)') + `
-      <div class="m-grid">
-        <div class="box ${ok ? 'green' : 'red'}"><span class="label">Estado</span><b style="font-size:18px;color:${ok ? 'var(--text-success)' : 'var(--text-error)'}">${ok ? 'Operativo' : 'Caído'}</b>
-        ${!ok && k === 'ivr' ? `<span class="microsip">${icon('phone', 14)}Operando por MicroSIP</span>` : ''}</div>
-        <div class="box"><span class="label">Alcance</span><span class="muted">${k === 'enlace' ? 'El enlace se monitorea aparte: no forma parte del flujo de la automatización.' : 'Si el IVR cae, las llamadas se atienden por MicroSIP hasta que se restablezca.'}</span></div>
-      </div>
-      <div class="pending-note">${icon('info', 18)}<span><b>Pendiente:</b> fuente del monitoreo (ping, SIP OPTIONS, API de la central) y contacto de escalamiento.</span></div>`;
   }
   openModal(html, 'sm');
 }
 
 /* =========================================================
-   KPIs / ALERTAS (cada indicador abre su detalle)
+   INDICADORES DE TICKETS (cada indicador abre su detalle)
    ========================================================= */
 function renderKpis() {
-  $('#kpis').innerHTML = KPIS.map(k => `<button class="tile compact" onclick="openIndicator('${k.k}')">
+  $('#kpis').innerHTML = KPIS.map(k => `<button class="tile compact ${k.danger && +val(k) > 0 ? 't-red' : ''}" onclick="openIndicator('${k.k}')">
     ${k.flag && k.flag() ? '<i class="flag" title="Hay una llamada esperando"></i>' : ''}
     <span class="lbl">${icon(k.i, 20, k.c)}${k.l}</span><span class="val" style="color:${k.c}">${val(k)}</span></button>`).join('');
-  $('#alerts').innerHTML = ALERTS.map(a => {
-    const v = val(a);
-    return `<button class="tile compact ${+v > 0 ? 't-red' : ''}" onclick="openIndicator('${a.k}')">
-    <span class="lbl">${icon(a.i, 20, 'var(--error-600)')}${a.l}</span><span class="val" style="color:var(--text-error)">${v}</span></button>`;
-  }).join('');
 }
 
 function ticketRows(list) {
@@ -204,15 +215,9 @@ function ticketRows(list) {
 }
 
 function openIndicator(k) {
-  const x = KPIS.find(i => i.k === k) || ALERTS.find(i => i.k === k);
-  const color = x.c || 'var(--text-error)';
-  let extra = '';
-  if (x.steps) {
-    const st = state.steps.filter(x.steps);
-    extra = `<div class="m-sec"><span class="label">Pasos de API monitoreados</span><div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">${st.map(s => `<button class="tile sm ${s.up ? 't-green' : 't-red'}" onclick="openStep('${s.id}')"><span class="lbl">${s.name}</span><span class="val" style="color:${s.up ? 'var(--text-success)' : 'var(--text-error)'}">${s.up ? '100%' : '0%'}</span></button>`).join('')}</div></div>`;
-  }
-  openModal(`<div class="m-head">${icon(x.i, 26, color)}<h3>${x.l}</h3>${closeBtn()}</div>
-    ${extra}${x.f ? `<div class="m-sec"><span class="label">Tickets</span>${ticketRows(TICKETS.filter(x.f))}</div>` : ''}`);
+  const x = KPIS.find(i => i.k === k);
+  openModal(`<div class="m-head">${icon(x.i, 26, x.c)}<h3>${x.l}</h3>${closeBtn()}</div>
+    ${x.f ? `<div class="m-sec"><span class="label">Tickets</span>${ticketRows(TICKETS.filter(x.f))}</div>` : ''}`);
 }
 
 /* =========================================================
@@ -336,7 +341,7 @@ function openTicket(id) {
    ASIGNAR / REASIGNAR (desde cualquier parte)
    ========================================================= */
 let asg = { id: null, mode: 'reassign', pick: null, q: '' };
-function openAssign(id, mode) { toggleDrawer(false); asg = { id, mode, pick: null, q: '' }; renderAssign(); }
+function openAssign(id, mode) { asg = { id, mode, pick: null, q: '' }; renderAssign(); }
 function keepFocus(sel) { setTimeout(() => { const i = $(sel); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }
 
 function renderAssign() {
@@ -435,7 +440,6 @@ function renderCalls() {
         <div class="legend">${CALL_TILES.map((c, i) => `<button onclick="openCallMetric('C',${i})"><span class="dot ${c.k === 'es' && esp ? 'breath' : ''}" style="background:${dotColor[c.k]}"></span>${c.l}<b>${c.v}</b></button>`).join('')}</div>
       </div>
     </div>
-    <span class="sub-label">Indicadores de servicio</span>
     <div class="tiles four">${RATES.map((r, i) => `<button class="tile compact ${r.cls}" onclick="openCallMetric('R',${i})"><span class="lbl">${icon(r.i, 17, r.c)}${r.l}</span><span class="val" style="color:${r.c}">${r.v}</span></button>`).join('')}</div>`;
 }
 function openCallMetric(g, i) {
@@ -474,7 +478,7 @@ function openModal(html, size = '') {
   if (!m.contains(document.activeElement)) m.querySelector('.m-close')?.focus();
 }
 function closeModal() { $('#overlay').classList.remove('open'); lastFocus?.focus?.(); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#overlay').classList.contains('open')) closeModal(); else toggleDrawer(false); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#overlay').classList.contains('open')) closeModal(); } });
 let toastTimer;
 function toast(h) { const t = $('#toast'); t.innerHTML = h; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200); }
 
@@ -489,7 +493,8 @@ function renderDemo() {
     <label><input type="radio" name="rt" ${state.routing === 'general' ? 'checked' : ''} onchange="state.routing='general';renderAll()">Cola general</label>
     <h5>Operación</h5>
     <label><input type="checkbox" ${state.manual ? 'checked' : ''} onchange="state.manual=this.checked;renderAll()">Modo manual activo</label>
-    <label><input type="checkbox" ${!state.enlace ? 'checked' : ''} onchange="state.enlace=!this.checked;renderAll()">Enlace caído</label>
+    ${state.links.map((l, i) => `<label><input type="checkbox" ${l.up ? '' : 'checked'} onchange="state.links[${i}].up=!this.checked;renderAll()">Caída: enlace ${l.name} (${l.role.toLowerCase()})</label>`).join('')}
+    <label><input type="checkbox" ${!state.apps.up ? 'checked' : ''} onchange="state.apps.up=!this.checked;renderAll()">Aplicaciones con falla</label>
     <label><input type="checkbox" ${!state.ivr ? 'checked' : ''} onchange="state.ivr=!this.checked;renderAll()">IVR caído</label>
     <label><input type="checkbox" ${state.callWaiting ? 'checked' : ''} onchange="state.callWaiting=this.checked;renderAll()">Llamada esperando en ticket</label>
     <h5>Tickets</h5>
@@ -506,7 +511,7 @@ function toggleStep(id, down) { const s = state.steps.find(x => x.id === id); s.
 /* =========================================================
    CICLO
    ========================================================= */
-function renderAll() { renderBanners(); renderIntegrity(); renderOps(); renderKpis(); renderTickets(); renderSpecs(); renderCalls(); renderVno(); renderDemo(); }
+function renderAll() { renderBanners(); renderStatus(); renderKpis(); renderTickets(); renderSpecs(); renderCalls(); renderVno(); renderDemo(); }
 
 /* Cada segundo: contadores de tickets y barras de SLA */
 function tick() {
@@ -519,7 +524,7 @@ function tick() {
     const cw = document.querySelector(`[data-cw="${t.id}"]`); if (cw) cw.textContent = mmss(Date.now() - t.callSince);
   });
   // Verificación de salud simulada cada 15 s
-  if (Date.now() - state.lastCheck > 15000) { state.lastCheck = Date.now(); renderIntegrity(); }
+  if (Date.now() - state.lastCheck > 15000) { state.lastCheck = Date.now(); renderStatus(); }
 }
 
 renderAll(); setInterval(tick, 1000);
