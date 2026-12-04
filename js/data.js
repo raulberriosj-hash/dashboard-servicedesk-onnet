@@ -24,6 +24,7 @@ const state = {
   apps: { up: true, resp: 'Inelcom', failed: 'Aplicación sin respuesta (detalle por definir)' },
   callWaiting: true,     // hay una llamada esperando en un ticket sin asignar
   lastCheck: Date.now(), // última verificación de salud
+  lastUpdate: Date.now(), // última vez que llegaron datos de la API (si pasan 30 s sin datos, se avisa)
   /* Pasos del flujo de la automatización, en orden.
      owner = sistema dueño del paso; resp = a quién corresponde la falla (Onnet | Inelcom).
      Pasos, orden y responsables provisorios: se confirman con el flujo de Elvis. */
@@ -59,6 +60,22 @@ const SPECS = [
   { name: 'Juan Ruiz',       st: 'disponible',    tickets: 0 },
   { name: 'Felipe Ríos',     st: 'no_disponible', sub: 'Almuerzo', tickets: 1 },
   { name: 'Diego Sánchez',   st: 'desconectado',  tickets: 0 },
+  { name: 'Santiago Torres',   st: 'ocupado',       sub: 'En llamada',    tickets: 1, callMs: 2.7 * MIN },
+  { name: 'Cristóbal Pinto',   st: 'ocupado',       sub: 'Ticket activo', tickets: 2 },
+  { name: 'Martina Soto',      st: 'disponible',    tickets: 0 },
+  { name: 'Tomás Herrera',     st: 'ocupado',       sub: 'En llamada',    tickets: 1, callMs: 6.1 * MIN },
+  { name: 'Isidora Fuentes',   st: 'disponible',    tickets: 1 },
+  { name: 'Benjamín Rojas',    st: 'ocupado',       sub: 'Ticket activo', tickets: 2 },
+  { name: 'Florencia Muñoz',   st: 'no_disponible', sub: 'Capacitación',  tickets: 0 },
+  { name: 'Matías Contreras',  st: 'ocupado',       sub: 'En llamada',    tickets: 1, callMs: 1.4 * MIN },
+  { name: 'Antonia Silva',     st: 'disponible',    tickets: 0 },
+  { name: 'Joaquín Vargas',    st: 'desconectado',  tickets: 0 },
+  { name: 'Catalina Reyes',    st: 'ocupado',       sub: 'Ticket activo', tickets: 1 },
+  { name: 'Vicente Morales',   st: 'no_disponible', sub: 'Pausa',         tickets: 1 },
+  { name: 'Josefa Castro',     st: 'ocupado',       sub: 'En llamada',    tickets: 2, callMs: 8.3 * MIN },
+  { name: 'Nicolás Araya',     st: 'desconectado',  tickets: 0 },
+  { name: 'Fernanda Díaz',     st: 'disponible',    tickets: 1 },
+  { name: 'Sebastián Núñez',   st: 'desconectado',  tickets: 0 },
 ];
 
 const yest  = new Date(NOW0 - 24 * 60 * MIN); yest.setHours(15, 20, 0, 0);
@@ -99,11 +116,12 @@ const VNO = [
   { n: 'TIGO', g: 1, c: 2 },
 ];
 
-/* Métricas de llamadas de hoy */
+/* Métricas de llamadas de hoy.
+   min / max = umbral: el indicador se pinta en rojo solo si lo cruza (umbrales provisorios, por confirmar) */
 const CALLS = { atendidas: 20, abandonadas: 1 };
 const RATES = [
-  { l: 'Nivel de servicio', i: 'headset',       cls: 't-green',  c: 'var(--text-success)', v: '98,6%', d: 'Llamadas atendidas dentro del umbral de espera definido.' },
-  { l: 'Resolución',        i: 'check-circle',  cls: 't-green',  c: 'var(--text-success)', v: '92,9%', d: 'Llamadas resueltas en el primer contacto.' },
-  { l: 'Atención',          i: 'clip',          cls: 't-violet', c: 'var(--support-600)',  v: '95,9%', d: 'Llamadas atendidas sobre el total ofrecido.' },
-  { l: 'Abandono',          i: 'phone-missed',  cls: 't-red',    c: 'var(--text-error)',   v: '2%',    d: 'Llamadas en que el cliente cortó antes de ser atendido.' },
+  { l: 'Nivel de servicio', i: 'headset',      c: 'var(--icon-secondary)', v: '98,6%', min: 80, d: 'Llamadas atendidas dentro del umbral de espera definido.' },
+  { l: 'Resolución',        i: 'check-circle', c: 'var(--icon-secondary)', v: '92,9%', min: 80, d: 'Llamadas resueltas en el primer contacto.' },
+  { l: 'Atención',          i: 'clip',         c: 'var(--icon-secondary)', v: '95,9%', min: 90, d: 'Llamadas atendidas sobre el total ofrecido.' },
+  { l: 'Abandono',          i: 'phone-missed', c: 'var(--icon-secondary)', v: '2%',    max: 5,  d: 'Llamadas en que el cliente cortó antes de ser atendido.' },
 ];

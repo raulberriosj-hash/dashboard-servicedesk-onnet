@@ -74,71 +74,74 @@
     <nav aria-label="Navegación principal">
       <a href="#" class="active" aria-current="page" title="Dashboard"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-chart"/></svg><span>Dashboard</span></a>
       <a href="#" title="Administrador"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-users"/></svg><span>Administrador</span></a>
+      <a href="?tv=1" title="Modo TV"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-monitor"/></svg><span>Modo TV</span></a>
     </nav>
-    <button class="toggle" onclick="document.body.classList.toggle('side-open')" aria-label="Expandir menú"><svg class="ic" width="20" height="20" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+    <button class="toggle" onclick="const o=document.body.classList.toggle('side-open');this.setAttribute('aria-expanded',o);this.setAttribute('aria-label',o?'Contraer menú':'Expandir menú')" aria-expanded="false" aria-label="Expandir menú"><svg class="ic" width="20" height="20" aria-hidden="true"><use href="#i-chevron"/></svg></button>
   </aside>
 
   <main class="app">
-    <!-- ================= HEADER ================= -->
-    <header class="header">
-      <div>
-        <span class="eyebrow">ONNET · SERVICEDESK</span>
+    <!-- ================= PANTALLA PRINCIPAL =================
+         Pensada para verse completa sin desplazarse (≥1200 × 720 px):
+         estado y entrada de llamadas arriba, indicadores, y tres columnas
+         con lo accionable. Historial y VNO quedan bajo el pliegue. -->
+    <div class="screen">
+      <header class="header">
         <h1>Dashboard ServiceDesk</h1>
+        <!-- Contexto: entrada de llamadas y modo manual (solo informativo) -->
+        <div class="ctx-bar" id="ctx"></div>
+        <!-- Abre la vista para el TV de pared (solo lectura) -->
+        <a class="btn-out tv-link" href="?tv=1"><svg class="ic" width="17" height="17" aria-hidden="true"><use href="#i-monitor"/></svg>Modo TV</a>
+      </header>
+
+      <!-- Banners: automatización caída / modo manual / IVR caído / enlaces / aplicaciones -->
+      <div class="banners" id="banners"></div>
+
+      <!-- Estado del servicio: una línea con luz por ítem (automatización, IVR, enlaces, aplicaciones) -->
+      <section class="card status" id="status" aria-label="Estado del servicio"></section>
+
+      <!-- Indicadores de tickets: neutros; solo se colorean cuando piden acción -->
+      <section class="kpi-strip" aria-labelledby="kpi-h">
+        <h2 id="kpi-h" class="sr-only">Indicadores de tickets</h2>
+        <div class="tiles kpis" id="kpis"></div>
+      </section>
+
+      <div class="board">
+        <!-- Columna 1: tickets en espera de asignar -->
+        <section class="card fill">
+          <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-timer"/></svg>Tickets en espera de asignar <span class="count neutral" id="wait-count"></span></h2><span class="pills" id="wait-pill"></span></div>
+          <div class="list" id="waiting"></div>
+        </section>
+
+        <!-- Columna 2: tickets asignados -->
+        <div class="stack">
+          <section class="card fill">
+            <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-user"/></svg>Tickets asignados <span class="count neutral" id="asg-count"></span></h2><span class="pills" id="asg-pill"></span></div>
+            <div class="list" id="assigned"></div>
+          </section>
+        </div>
+
+        <!-- Columna 3: especialistas + métricas de llamadas -->
+        <div class="stack side">
+          <section class="card">
+            <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-users"/></svg>Estado de especialistas</h2></div>
+            <div id="specs" class="metric"></div>
+          </section>
+          <section class="card">
+            <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-phone"/></svg>Métricas de llamadas · hoy</h2></div>
+            <div id="calls" class="metric"></div>
+          </section>
+        </div>
       </div>
-    </header>
-
-    <!-- Banners: automatización caída / modo manual / IVR caído / aplicaciones con falla -->
-    <div class="banners" id="banners"></div>
-
-    <!-- ================= ESTADO DEL SERVICIO =================
-         Checklist con luz verde/roja: automatización, IVR, aplicaciones.
-         En la cabecera, como contexto: entrada de llamadas y modo manual. -->
-    <section class="card" id="status" aria-label="Estado del servicio"></section>
-
-    <!-- ================= INDICADORES DE TICKETS ================= -->
-    <section class="card">
-      <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-file"/></svg>Indicadores de tickets</h2></div>
-      <div class="tiles kpis" id="kpis"></div>
-    </section>
-
-    <!-- ================= LLAMADAS FUERA DE SLA (solo si hay) ================= -->
-    <section class="card" id="outsla-card">
-      <div class="card-h"><h2><svg class="ic" width="24" height="24" style="color:var(--error-600)" aria-hidden="true"><use href="#i-phone"/></svg>Llamadas fuera de SLA <span class="count" id="out-count"></span></h2></div>
-      <div class="list cols" id="outsla"></div>
-    </section>
-
-    <!-- ================= ESPECIALISTAS + MÉTRICAS DE LLAMADAS ================= -->
-    <div class="grid">
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--success-600)" aria-hidden="true"><use href="#i-users"/></svg>Estado de especialistas</h2></div>
-        <div id="specs" style="display:flex;flex-direction:column;gap:12px"></div>
-      </section>
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-phone"/></svg>Métricas de llamadas · hoy</h2></div>
-        <div id="calls" style="display:flex;flex-direction:column;gap:12px"></div>
-      </section>
     </div>
 
-    <!-- ================= COLAS DE TICKETS ================= -->
+    <!-- ================= HISTORIAL + VNO (bajo el pliegue) ================= -->
     <div class="grid">
       <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--warning-600)" aria-hidden="true"><use href="#i-timer"/></svg>Tickets en espera de asignar <span class="count neutral" id="wait-count"></span></h2><span id="wait-pill"></span></div>
-        <div class="list" id="waiting"></div>
-      </section>
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--corporate-700)" aria-hidden="true"><use href="#i-user"/></svg>Tickets asignados <span class="count neutral" id="asg-count"></span></h2></div>
-        <div class="list" id="assigned"></div>
-      </section>
-    </div>
-
-    <!-- ================= HISTORIAL + VNO ================= -->
-    <div class="grid">
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--text-secondary)" aria-hidden="true"><use href="#i-history"/></svg>Historial de tickets ingresados <span class="count neutral" id="hist-count"></span></h2></div>
+        <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-history"/></svg>Historial de tickets ingresados <span class="count neutral" id="hist-count"></span></h2></div>
         <div class="list" id="history"></div>
       </section>
       <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="26" height="26" style="color:var(--blue-support-500)" aria-hidden="true"><use href="#i-phone"/></svg>Llamadas ingresadas mediante ticket · hoy</h2></div>
+        <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-phone"/></svg>Llamadas ingresadas mediante ticket · hoy</h2></div>
         <div class="table-wrap" id="vno"></div>
       </section>
     </div>

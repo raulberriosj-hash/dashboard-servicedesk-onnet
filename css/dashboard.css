@@ -11,6 +11,8 @@ button{cursor:pointer}
 a{color:var(--text-brand)}
 a:hover{color:var(--corporate-900)}
 :focus-visible{outline:2px solid var(--corporate-700);outline-offset:2px}
+.sidebar :focus-visible{outline-color:var(--corporate-400)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
 /* Íconos (sprite SVG en index.html) */
 .ic{display:inline-block;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
@@ -35,14 +37,50 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 
 /* ---------- Header ---------- */
 .header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-4) var(--space-6)}
-.eyebrow{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--text-tertiary);margin-bottom:var(--space-1)}
-.header h1{font-size:36px;line-height:1.2;font-weight:700;letter-spacing:-.015em}
+.header h1{font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.015em}
+/* Contexto y botón de modo TV juntos a la derecha */
+.header .ctx-bar{margin-left:auto}
+.tv-link{text-decoration:none;white-space:nowrap}
+.tv-link:hover{color:var(--text-primary)}
 .clock{text-align:right;display:flex;flex-direction:column}
 .clock .date{font-size:16px;color:var(--text-tertiary)}
 .clock .time{font-size:32px;line-height:1.2;font-weight:700;color:var(--corporate-700);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 
+/* ---------- Pantalla principal (todo a la vista) ---------- */
+.screen{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
+.board{display:grid;gap:var(--space-6);grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.stack{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
+.board .card{padding:var(--space-5);gap:var(--space-3)}
+.board .card-h h2{font-size:18px;gap:10px}
+.metric{display:flex;flex-direction:column;gap:12px}
+.side .tiles.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+/* ≥1200 × 720: la pantalla calza en el alto de la ventana y cada columna desplaza por dentro */
+@media (min-width:1200px) and (min-height:720px){
+  .screen{height:calc(100vh - var(--space-6) - var(--space-6))}
+  .board{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .board .card{min-height:0}
+  .board .fill{flex:1 1 0}
+  .board .list{flex:1;min-height:0;max-height:none}
+  .side{overflow-y:auto;padding:2px;margin:-2px}
+  .side .card{flex-shrink:0;padding:14px var(--space-4)}
+  .side .tile.compact{min-height:50px;padding:6px 12px;gap:2px}
+  .side .tile.compact .val{line-height:28px}
+  .side .metric{gap:8px}
+  .side .card{gap:10px}
+  .side .breakdown{flex-basis:150px;gap:6px}
+  .side .metric-head{gap:10px 24px}
+}
+/* Columnas angostas: tiempo al lado de la info del ticket, no debajo */
+.board .t-info{flex-basis:170px}
+.board .ticket{gap:10px}
+@media (max-width:1199px){
+  .board{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .side{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+}
+@media (max-width:760px){.board{grid-template-columns:1fr}}
+
 /* ---------- Tarjetas de sección ---------- */
-.grid{display:grid;gap:var(--space-6);grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));align-items:start}
+.grid{display:grid;gap:var(--space-6);grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start}
 .card{background:var(--background-primary);border:1px solid var(--border-strong);border-radius:var(--radius-lg);padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-4);min-width:0}
 .card-h{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .card-h h2{font-size:20px;line-height:1.4;font-weight:700;display:flex;align-items:center;gap:12px;flex-grow:1}
@@ -59,16 +97,20 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .banner button{min-height:32px;padding:0 12px;border-radius:var(--radius-sm);border:1px solid currentColor;background:transparent;color:inherit;font-size:12px;font-weight:700}
 
 /* ---------- Estado del servicio (checklist) ---------- */
+.card.status{flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px 16px}
+.card.status h2{font-size:15px;font-weight:700;color:var(--text-secondary);white-space:nowrap}
+.card.status .checks{flex:1 1 640px}
 .checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 @media (max-width:1100px){.checks{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.check{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 16px;border-radius:var(--radius-md);border:1px solid var(--border-default);background:var(--background-secondary);text-align:left;transition:border-color .15s,box-shadow .15s}
+.check{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0;min-height:44px;padding:8px 14px;border-radius:var(--radius-md);border:1px solid var(--border-default);background:var(--background-secondary);text-align:left;transition:border-color .15s,box-shadow .15s}
 .check:hover{border-color:var(--blue-support-400);box-shadow:var(--shadow)}
 .check .ck-name{font-size:15px;line-height:20px}
-.check .ck-state{margin-left:auto;font-size:13px;font-weight:700;color:var(--text-success);white-space:nowrap}
+.check .ck-state{margin-left:auto;font-size:13px;font-weight:600;color:var(--text-tertiary);white-space:nowrap}
+.check .ck-resp{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding-left:24px}
 .check.down{background:var(--background-error);border-color:var(--border-error)}
-.check.down .ck-state{color:var(--text-error)}
+.check.down .ck-state{color:var(--text-error);font-weight:700}
 .check.warn{background:var(--background-warning);border-color:var(--border-warning)}
-.check.warn .ck-state{color:var(--text-warning)}
+.check.warn .ck-state{color:var(--text-warning);font-weight:700}
 
 /* Contexto en la cabecera: entrada de llamadas (segmentado de solo lectura) y modo manual (chip) */
 .ctx-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
@@ -84,11 +126,13 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 
 /* Luz de estado: verde con pulso suave; roja parpadeando */
 .light{position:relative;flex-shrink:0;width:12px;height:12px;border-radius:50%;background:var(--success-500)}
-.light::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:light-pulse 2s ease-out infinite}
+.light::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:light-pulse 4s ease-out infinite}
 .warn .light{background:var(--warning-500)}
 .down .light{background:var(--error-500);animation:breath 1s ease-in-out infinite}
 .down .light::after{animation-duration:1s}
-@keyframes light-pulse{0%{transform:scale(1);opacity:.55}100%{transform:scale(2.8);opacity:0}}
+@keyframes light-pulse{0%{transform:scale(1);opacity:.35}60%,100%{transform:scale(2.4);opacity:0}}
+.down .light::after{animation-name:light-alarm}
+@keyframes light-alarm{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.8);opacity:0}}
 
 /* Responsable de la falla: Onnet o Inelcom */
 .resp{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:var(--radius-pill);border:1px solid;font-size:12px;font-weight:700;white-space:nowrap}
@@ -111,8 +155,15 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 
 /* ---------- Tiles (indicadores, especialistas, llamadas) ---------- */
 .tiles{display:grid;gap:12px}
-.tiles.kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
-@media (max-width:1100px){.tiles.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tiles.kpis{grid-template-columns:repeat(10,minmax(0,1fr));gap:var(--space-6)}
+@media (max-width:1199px){.tiles.kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (max-width:700px){.tiles.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile.kpi{min-height:76px;padding:9px 10px;gap:2px;justify-content:flex-start;background:var(--background-primary);border-color:var(--border-strong)}
+.tile.kpi .lbl{font-size:12.5px;line-height:16px}
+.tile.kpi .val{margin-top:auto;display:flex;align-items:center;gap:8px;font-size:24px;line-height:28px;color:var(--text-primary)}
+.tile.kpi.t-red .val{color:var(--text-error)}
+.tile.kpi.t-amber .val{color:var(--text-warning)}
+.tile .note{font-size:12px;line-height:16px;font-weight:700;color:var(--text-warning)}
 .tiles.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tiles.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tiles.rates{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
@@ -120,7 +171,6 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .tile:hover{border-color:var(--blue-support-400);box-shadow:var(--shadow)}
 .tile .lbl{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:18px;color:var(--text-secondary)}
 .tile .val{font-size:26px;line-height:36px;font-weight:700;font-variant-numeric:tabular-nums}
-.tile .flag{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--warning-500);animation:breath 1.6s infinite}
 .tile.sm{min-height:68px;padding:10px 12px}
 .tile.sm .val{font-size:24px;line-height:30px}
 .tile.big .val{font-size:30px;line-height:40px}
@@ -132,10 +182,9 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 
 /* Tile compacto: etiqueta arriba (1 línea), valor abajo (≈72px de alto) */
 .tile.compact{min-height:72px;padding:10px 12px;justify-content:center;gap:4px}
-.tile.compact .val{font-size:24px;line-height:30px}
+.tile.compact .val{font-size:24px;line-height:30px;color:var(--text-primary)}
 .tile.compact .lbl{font-size:13px;line-height:18px;gap:6px;align-items:center}
 .tile.compact .lbl .ic{width:17px;height:17px}
-.tile.compact .flag{top:8px;right:8px;width:8px;height:8px}
 .tiles.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 /* Cabecera de métrica: total grande + desglose (especialistas y llamadas) */
 .metric-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px}
@@ -145,11 +194,34 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .metric-head .total small{font-size:13px;color:var(--text-secondary)}
 .breakdown{flex:1 1 260px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .meter-row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--text-secondary)}
-.meter-row b{font-size:20px;color:var(--text-success)}
-.bar-a{height:10px;border-radius:var(--radius-pill);background:var(--success-100);overflow:hidden}
-.bar-a i{display:block;height:100%;background:var(--success-500)}
+.meter-row b{font-size:20px;color:var(--text-primary)}
+.bar-a{height:10px;border-radius:var(--radius-pill);background:var(--neutral-200);overflow:hidden}
+.bar-a i{display:block;height:100%;background:var(--corporate-600)}
 .split{display:flex;gap:3px;height:10px;border-radius:var(--radius-pill);overflow:hidden}
 .split i{display:block;height:100%;min-width:6px}
+/* Especialistas: un punto por persona (no es una barra de tiempo) */
+.pdots{display:flex;flex-wrap:wrap;gap:4px}
+.pdot{width:12px;height:12px;border-radius:50%;background:var(--c)}
+.pdot.disponible{background:var(--success-500)}
+.pdot.no_disponible{background:var(--warning-400)}
+.pdot.ocupado{background:var(--blue-support-500)}
+.pdot.desconectado{background:transparent;border:1.5px solid var(--neutral-400)}
+.tile .lbl .pdot{flex-shrink:0;width:10px;height:10px}
+/* ---------- Métricas de llamadas: total + tasas con meta ---------- */
+.cm-total{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px}
+.cm-total .total{display:flex;flex-direction:column}
+.cm-total .total span{font-size:13px;color:var(--text-tertiary)}
+.cm-total .total b{font-size:40px;line-height:46px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cm-split{display:flex;flex-direction:column;gap:2px;padding-bottom:4px;font-size:13px;color:var(--text-secondary)}
+.cm-split span{display:inline-flex;align-items:center;gap:6px}
+.cm-split b{font-size:16px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.cm-goals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cm-goal{display:flex;flex-direction:column;padding:6px 12px 7px;border-radius:var(--radius-md);border:1px solid var(--border-default);background:var(--background-secondary);text-align:left;transition:border-color .15s}
+.cm-goal:hover{border-color:var(--blue-support-400)}
+.cm-goal .lbl{font-size:12.5px;line-height:16px;color:var(--text-secondary)}
+.cm-goal b{font-size:22px;line-height:26px;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+.cm-goal.bad{background:var(--background-error);border-color:var(--border-error)}
+.cm-goal.bad b{color:var(--text-error)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px}
 .legend button{display:inline-flex;align-items:center;gap:6px;padding:4px 6px;margin:-4px -6px;border:0;border-radius:var(--radius-sm);background:none;font-size:13px;color:var(--text-secondary)}
 .legend button:hover{background:var(--background-tertiary)}
@@ -173,11 +245,11 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .tag.vno-tag{background:var(--background-primary);border-color:var(--neutral-400);color:var(--text-tertiary);font-weight:400}
 .tag.person{background:var(--background-primary);border-color:var(--neutral-500);color:var(--text-secondary);padding:2px 10px}
 .t-espera{background:var(--warning-300);color:var(--warning-950)}
-.t-curso{background:var(--support-600);color:#fff}
-.t-nuevo{background:var(--success-700);color:#fff}
-.t-reap{background:var(--warning-700);color:#fff}
-.t-dev{background:var(--error-700);color:#fff}
-.t-cons{background:var(--blue-support-500);color:#fff}
+.t-curso,.t-nuevo,.t-dev,.t-cons{background:var(--background-primary);border-color:var(--neutral-400);color:var(--text-secondary)}
+.t-reap{background:var(--background-primary);border-color:var(--warning-600);color:var(--text-warning)}
+.st-ok{background:var(--success-700);color:#fff}
+.st-warn{background:var(--warning-700);color:#fff}
+.st-down{background:var(--error-700);color:#fff}
 .tag.sla-in{background:var(--background-primary);border-color:var(--border-success);color:var(--text-success)}
 .tag.sla-out{background:var(--background-primary);border-color:var(--border-error);color:var(--text-error)}
 .tag.pending{background:var(--background-warning);border-color:var(--border-warning);color:var(--text-warning);font-weight:600;padding:2px 10px}
@@ -201,6 +273,7 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .ticket{background:var(--background-secondary);border:1px solid var(--border-strong);border-radius:var(--radius-md);padding:12px;display:flex;flex-direction:column;gap:12px}
 .ticket.danger{background:var(--background-error);border-color:var(--border-error)}
 .ticket.call-waiting{background:var(--background-warning);border:2px solid var(--border-warning);padding:11px;animation:pulse-ring 1.6s ease-out infinite}
+.ticket.call-waiting.danger{background:var(--background-error);border-color:var(--border-error)}
 .t-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
 .t-info{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .t-id{align-self:flex-start;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.01em;background:none;border:0;text-align:left;color:var(--text-primary)}
@@ -221,13 +294,15 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .btn-mini.assign:hover{background:var(--background-brand-subtle);border-color:var(--corporate-600);color:var(--corporate-900)}
 .reopen-info{display:inline-flex;align-items:center;gap:4px;color:var(--text-warning);font-weight:600;cursor:help;position:relative}
 .reopen-info .pop{display:none;position:absolute;bottom:22px;left:0;width:280px;background:var(--background-inverse);color:var(--text-inverse);font-weight:400;border-radius:var(--radius-md);padding:10px 12px;font-size:12px;line-height:17px;z-index:15}
-.reopen-info:hover .pop{display:block}
+.reopen-info:hover .pop,.reopen-info:focus-visible .pop{display:block}
 .callbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--warning-300);color:var(--warning-950);border-radius:6px;padding:6px 10px;font-size:13px;font-weight:700}
 .callbar .ring-ic{display:grid;animation:ringing 1.2s ease-in-out infinite}
 .callbar .who{font-weight:500}
 .callbar .w{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums}
 .count-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--radius-pill);background:var(--background-warning);border:1px solid var(--border-warning);color:var(--text-warning);font-size:12px;font-weight:700}
-.count-pill i{width:8px;height:8px;border-radius:50%;background:var(--warning-500);animation:breath 1.2s infinite}
+.count-pill i{width:8px;height:8px;border-radius:50%;background:var(--warning-500)}
+.count-pill.late{background:var(--background-error);border-color:var(--border-error);color:var(--text-error)}
+.card-h .pills{display:inline-flex;flex-wrap:wrap;gap:6px}
 
 /* Botones */
 .btn-line{height:32px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--radius-sm);border:1px solid var(--neutral-500);background:var(--background-primary);color:var(--text-secondary);font-size:12px;font-weight:700}
@@ -257,8 +332,8 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .vno tfoot td{padding:10px 12px;font-weight:700;font-size:12px;text-align:center;border:1px solid var(--border-strong);border-width:1px 0}
 .vno tfoot td:first-child{text-align:left;border-left-width:1px;border-bottom-left-radius:var(--radius-md)}
 .vno tfoot td:last-child{border-right-width:1px;border-bottom-right-radius:var(--radius-md)}
-.badge-n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:var(--radius-pill);border:0;background:var(--blue-support-500);color:#fff;font-size:12px;font-weight:700}
-.badge-n:hover{background:var(--blue-support-600)}
+.badge-n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:var(--radius-pill);border:0;background:var(--blue-support-600);color:#fff;font-size:12px;font-weight:700}
+.badge-n:hover{background:var(--blue-support-700)}
 .hint{font-size:12px;color:var(--text-tertiary)}
 
 /* ---------- Modal ---------- */
@@ -333,6 +408,9 @@ code.err{display:block;font-family:var(--font-mono);font-size:12.5px;line-height
 /* ---------- Toast ---------- */
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(140px);background:var(--background-inverse);color:var(--text-inverse);padding:12px 18px;border-radius:var(--radius-md);display:flex;align-items:center;gap:10px;z-index:80;transition:transform .25s;font-weight:500;box-shadow:var(--shadow)}
 .toast.show{transform:translateX(-50%) translateY(0)}
+.toast-undo{margin-left:6px;padding:4px 10px;border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--corporate-300);font-weight:700}
+.toast-undo:hover{background:rgba(255,255,255,.08)}
+.toast :focus-visible{outline-color:var(--corporate-400)}
 
 /* ---------- Panel de simulación (solo prototipo) ---------- */
 .demo-btn{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:var(--radius-pill);border:1px dashed var(--neutral-500);background:var(--background-primary);color:var(--text-secondary);font-weight:600;box-shadow:var(--shadow)}
@@ -361,7 +439,83 @@ code.err{display:block;font-family:var(--font-mono);font-size:12.5px;line-height
   .sidebar nav{flex-direction:row;width:auto;padding:0}
   .sidebar .toggle{display:none}
   .checks{grid-template-columns:1fr}
-  .header h1{font-size:28px}
+  .header h1{font-size:24px}
   .tiles.three,.tiles.kpis,.tiles.four{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 div.tile:hover{border-color:var(--border-default);box-shadow:none}
+
+/* ---------- Datos atrasados (escritorio y TV) ----------
+   Si pasan 30 s sin datos, las luces pasan a gris: ya no se sabe el estado real. */
+.stale .check .light{background:var(--neutral-400);animation:none}
+.stale .check .light::after{display:none}
+
+/* =========================================================
+   MODO PANTALLA (?tv=1) · TV de pared de 50", 1920 × 1080, vista a 2–3 m
+   Solo lectura y solo el trabajo del momento: estado del servicio, 4 indicadores
+   y las dos bandejas de tickets. Sin menú, contexto, botones, modales,
+   especialistas, métricas de llamadas ni historial.
+   ========================================================= */
+/* Sin título ni barra superior: la pantalla parte en los avisos y el estado del servicio */
+.tv .sidebar,.tv .app > .grid,.tv .header,.tv .side{display:none}
+.tv .app{padding:24px 32px;gap:24px}
+.tv .screen{height:calc(100vh - 48px);gap:20px}
+.tv .tile,.tv .check,.tv .t-id{pointer-events:none}
+
+/* Avisos */
+.tv .banner{font-size:22px;line-height:30px;padding:12px 20px;gap:16px}
+.tv .banner .ic{width:30px;height:30px}
+.tv .banner button{display:none}
+
+/* Estado del servicio */
+.tv .card.status{padding:12px 20px;gap:12px 28px}
+.tv .card.status h2{font-size:20px}
+.tv .card.status .checks{flex-basis:1200px}
+.tv .checks{gap:16px}
+.tv .check{min-height:56px;padding:8px 18px;gap:4px 14px}
+.tv .check .ck-name{font-size:24px;line-height:30px}
+.tv .check .ck-state{font-size:20px}
+.tv .check .ck-resp{padding-left:32px}
+.tv .light{width:18px;height:18px}
+.tv .resp{font-size:16px;padding:2px 12px}
+
+/* Indicadores: 4, número grande al lado de su nombre; mismo radio que las tarjetas */
+.tv .tiles.kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.tv .tile.kpi{min-height:0;padding:14px 24px;border-radius:var(--radius-lg);flex-direction:row;align-items:center;justify-content:flex-start;gap:20px}
+.tv .tile.kpi .val{margin:0;font-size:56px;line-height:64px;gap:14px}
+.tv .tile.kpi .lbl{font-size:22px;line-height:28px}
+
+/* Tablero: las dos bandejas a todo lo ancho */
+.tv .board{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);align-items:stretch}
+.tv .board .card{min-height:0;padding:16px 20px;gap:14px}
+.tv .board .fill{flex:1 1 0}
+.tv .board .list{flex:1;min-height:0;max-height:none;overflow:hidden;gap:12px}
+.tv .board .card-h h2{font-size:26px;line-height:34px;gap:12px}
+.tv .board .card-h h2 .ic{width:28px;height:28px}
+.tv .count{font-size:20px;padding:2px 14px}
+.tv .count-pill{font-size:18px;padding:4px 14px;gap:8px}
+.tv .count-pill i{width:10px;height:10px}
+.tv .empty{font-size:20px}
+
+/* Fila de ticket: ID + estado (+ avisos) · especialista, VNO, tipo · tiempo grande · barra de SLA */
+.tv-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"main time" "meta time" "bar bar";gap:4px 24px;flex-shrink:0;padding:14px 22px 16px;border-radius:var(--radius-md);border:1px solid var(--border-strong);background:var(--background-secondary)}
+.tv-row[hidden]{display:none}
+.tv-row.late,.tv-row.call{border-width:2px;padding:13px 21px 15px}
+.tv-row.late{background:var(--background-error);border-color:var(--border-error)}
+.tv-row.call{background:var(--background-warning);border-color:var(--border-warning);animation:pulse-ring 1.6s ease-out infinite}
+.tv-row.call.late{background:var(--background-error);border-color:var(--border-error)}
+.tv-main{grid-area:main;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
+.tv-id{font-size:36px;line-height:44px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.tv-flag{display:inline-flex;align-items:center;gap:8px;padding:3px 16px;border-radius:var(--radius-pill);border:1.5px solid transparent;font-size:21px;line-height:28px;font-weight:700;white-space:nowrap}
+.tv-flag.late{background:var(--error-700);color:var(--text-inverse)}
+.tv-flag.espera{border-color:var(--warning-400);background:var(--warning-100);color:var(--warning-900)}
+.tv-flag.neutral{border-color:var(--neutral-400);background:var(--background-primary);color:var(--text-secondary)}
+.tv-flag.call{background:var(--warning-300);color:var(--warning-950)}
+.tv-flag.call b{font-variant-numeric:tabular-nums}
+.tv-flag.pend{border-color:var(--warning-400);background:var(--background-primary);color:var(--warning-900)}
+.tv-meta{grid-area:meta;font-size:22px;line-height:30px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-time{grid-area:time;display:flex;flex-direction:column;align-items:flex-end;justify-content:center}
+.tv-time .l{font-size:20px;line-height:24px;color:var(--text-tertiary)}
+.tv-time .v{font-size:56px;line-height:60px;font-weight:700;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.tv-row .bar{grid-area:bar;height:8px;margin-top:10px}
+.tv-more{flex-shrink:0;padding:10px 22px;border-radius:var(--radius-md);border:1px dashed var(--border-strong);font-size:22px;line-height:30px;font-weight:700;color:var(--text-secondary);text-align:center}
+.tv-more.late{border-color:var(--border-error);background:var(--background-error);color:var(--text-error)}
