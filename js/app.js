@@ -45,7 +45,7 @@ const KPIS = [
   { k: 'res', l: 'Tickets resueltos', i: 'file', c: 'var(--text-success)', v: '20', d: 'Tickets marcados como resueltos hoy.', f: t => t.q === 'hist' },
   { k: 'asg', l: 'Tickets asignados', i: 'user', c: 'var(--corporate-700)', v: '19', d: 'Tickets con especialista asignado. Distingue asignación por API y manual.', f: t => t.q === 'asg' || t.q === 'out' },
   { k: 'esc', l: 'Tickets escalados', i: 'share', c: 'var(--support-600)', v: '0', d: 'Tickets derivados a otro nivel de soporte.', f: () => false },
-  { k: 'esp', l: 'En espera de asignar', i: 'timer', c: 'var(--text-warning)', v: () => TICKETS.filter(isUnassigned).length, d: 'Tickets que aún no tienen especialista.', f: isUnassigned, flag: callWaitingNow, warn: callWaitingNow },
+  { k: 'esp', l: 'En espera de asignar', i: 'timer', c: 'var(--text-warning)', v: () => TICKETS.filter(isUnassigned).length, d: 'Tickets que aún no tienen especialista.', f: isUnassigned, warn: callWaitingNow },
   { k: 'pce', l: 'Pendientes cambio de estado', i: 'alert', c: 'var(--warning-600)', v: () => TICKETS.filter(t => t.pendingChange).length, d: 'Tickets asignados cuyo estado no se ha actualizado en el plazo esperado.', f: t => t.pendingChange, warn: () => TICKETS.some(t => t.pendingChange) },
   { k: 'ing', l: 'Tickets ingresados', i: 'history', c: 'var(--blue-support-500)', v: '20', d: 'Total de tickets que entraron hoy por cualquier canal.', f: t => t.q !== 'hist' && t.q !== 'off' },
   { k: 'fsla', l: 'Fuera de SLA', i: 'alert-c', c: 'var(--text-error)', v: () => TICKETS.filter(isLate).length, d: 'Tickets que superaron su SLA y siguen abiertos.', f: isLate, danger: true },
@@ -261,8 +261,7 @@ function renderKpis() {
     return;
   }
   $('#kpis').innerHTML = KPIS.map(k => `<button class="tile kpi ${kpiTone(k)}" onclick="openIndicator('${k.k}')">
-    <span class="lbl">${k.l}</span><span class="val">${icon(k.i, 22, k.c)}${val(k)}</span>
-    ${k.flag && k.flag() ? '<span class="note">Llamando</span>' : ''}</button>`).join('');
+    <span class="lbl">${k.l}</span><span class="val">${icon(k.i, 22, k.c)}${val(k)}</span></button>`).join('');
 }
 
 function ticketRows(list) {
@@ -731,5 +730,7 @@ function tick() {
   if (isStale() !== document.body.classList.contains('stale')) { document.body.classList.toggle('stale', isStale()); renderBanners(); fitLists(); }
 }
 
-renderAll(); setInterval(tick, 1000);
+/* El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo.
+   Los de ejemplo se pueden traer de vuelta desde Simular estados. */
+toggleOutSla(true); setInterval(tick, 1000);
 if (TV) { addEventListener('resize', fitLists); document.fonts?.ready.then(fitLists); }

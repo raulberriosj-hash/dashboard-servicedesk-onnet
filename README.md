@@ -98,4 +98,4 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 
 ## Solo prototipo
 
-El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, caída de la Aplicación #3, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
+El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, caída de la Aplicación #3, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo, y los fuera de SLA de ejemplo se traen desmarcando *Sin llamadas fuera de SLA*. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
