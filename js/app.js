@@ -30,6 +30,9 @@ const isUnassigned = t => t.q === 'wait' && t.st === 'espera';
 const isOut = t => t.q === 'out' || (t.q === 'asg' && remaining(t) < 0);
 /* Cualquier ticket abierto que pasó su SLA (asignado o todavía en espera): su tarjeta se pinta roja en su propia bandeja */
 const isLate = t => isOut(t) || (isUnassigned(t) && remaining(t) < 0);
+/* Reaperturas reiteradas: desde 3 se avisa en el ticket */
+const REOPEN_ALERT = 3;
+const manyReopens = t => (t.reopenCount || 0) >= REOPEN_ALERT;
 const appsDown = () => state.apps.list.filter(a => !a.up);
 const callWaitingOn = t => t.call === 'waiting' && state.callWaiting;
 /* Hay una llamada esperando en algún ticket sin asignar */
@@ -60,9 +63,10 @@ function renderBanners() {
   const b = [];
   if (isStale()) b.push(`<div class="banner red" role="alert">${icon('alert-c', 22)}<span class="grow"><b>Sin datos desde las ${hhmm(new Date(state.lastUpdate))}:${pad(new Date(state.lastUpdate).getSeconds())}.</b> La información en pantalla puede estar desactualizada: revisar la conexión del dashboard.</span></div>`);
   const down = state.steps.filter(s => !s.up);
-  if (down.length) b.push(`<div class="banner red" role="alert">${icon('alert-c', 22)}<span class="grow"><b>Automatización interrumpida:</b> ${down.map(s => s.name).join(', ')} ${down.length > 1 ? 'están caídos' : 'está caído'}. Los tickets nuevos no se asignan automáticamente.</span><button onclick="openIssue('auto')">Ver qué hacer</button></div>`);
-  if (state.manual) b.push(`<div class="banner amber" role="status">${icon('hand', 22)}<span class="grow"><b>Modo manual activo.</b> La asignación automática está detenida: los tickets se asignan desde este dashboard.</span></div>`);
-  if (!state.ivr) b.push(`<div class="banner red" role="alert">${icon('phone-missed', 22)}<span class="grow"><b>IVR caído, operando por MicroSIP.</b> Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span><button onclick="openIssue('ivr')">Ver qué hacer</button></div>`);
+  if (down.length) b.push(`<div class="banner red" role="alert">${icon('alert-c', 22)}<span class="grow"><b>Automatización interrumpida:</b> ${down.map(s => s.name).join(', ')} ${down.length > 1 ? 'están caídos' : 'está caído'}. Los tickets nuevos no se asignan automáticamente.</span>${state.manual ? '' : `<button onclick="openOp('manual')">Activar modo manual</button>`}<button onclick="openIssue('auto')">Ver qué hacer</button></div>`);
+  if (state.manual) b.push(`<div class="banner amber" role="status">${icon('hand', 22)}<span class="grow"><b>Modo manual activo.</b> La asignación automática está detenida: los tickets se asignan desde este dashboard.</span><button onclick="openOp('manual')">Ver o desactivar</button></div>`);
+  if (!state.ivr.line800.up) b.push(`<div class="banner red" role="alert">${icon('phone-missed', 22)}<span class="grow"><b>Línea 800 caída:</b> no están entrando llamadas de los técnicos.</span><button onclick="openIssue('ivr')">Ver detalle</button></div>`);
+  else if (!state.ivr.auto.up) b.push(`<div class="banner amber" role="status">${icon('dialpad', 22)}<span class="grow"><b>IVR caído, llamadas por línea directa:</b> no pasan por el automatismo y se atienden en MicroSIP.</span><button onclick="openIssue('ivr')">Ver detalle</button></div>`);
   const [lMain, lBk] = state.links;
   if (!lMain.up && !lBk.up) b.push(`<div class="banner red" role="alert">${icon('network', 22)}<span class="grow"><b>Enlaces caídos:</b> ${lMain.name} y ${lBk.name} sin conexión. No hay conectividad con la central.</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
   else if (!lMain.up) b.push(`<div class="banner amber" role="status">${icon('network', 22)}<span class="grow"><b>Enlace principal (${lMain.name}) caído:</b> operando por el respaldo (${lBk.name}).</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
@@ -89,12 +93,20 @@ function statusItems() {
     { k: 'auto', name: 'Automatización', icon: 'flow', ok: !down.length, okTxt: 'Operativa', downTxt: 'Interrumpida',
       sub: down.length ? 'Falla en ' + down.map(s => s.short).join(', ') : `${n}/${n} pasos operativos`,
       resp: [...new Set(down.map(s => s.resp))] },
-    { k: 'ivr', name: 'IVR', icon: 'dialpad', ok: state.ivr, okTxt: 'Operativo', downTxt: 'Caído',
-      sub: state.ivr ? 'Las llamadas pasan por el IVR' : 'Operando por MicroSIP', resp: [state.ivrResp] },
+    { k: 'ivr', ...ivrStatus() },
     { k: 'links', ...linksStatus() },
     { k: 'apps', name: 'Aplicaciones', icon: 'monitor', ok: !appsDown().length, okTxt: 'Operativas', downTxt: 'Con falla',
       resp: [...new Set(appsDown().map(a => a.resp))] },
   ].map(i => ({ level: i.ok ? 'ok' : 'down', stateTxt: i.ok ? i.okTxt : i.downTxt, ...i }));
+}
+
+/* IVR: línea 800 caída = no entran llamadas (down); IVR caído = entran por línea directa (warn) */
+function ivrStatus() {
+  const { line800, auto } = state.ivr;
+  const level = !line800.up ? 'down' : !auto.up ? 'warn' : 'ok';
+  return { name: 'IVR', icon: 'dialpad', ok: level === 'ok', level,
+    stateTxt: !line800.up ? 'Línea 800 caída' : !auto.up ? 'Por línea directa' : 'Operativo',
+    resp: [...new Set([line800, auto].filter(x => !x.up).map(x => x.resp))] };
 }
 
 /* Enlaces: si cae uno de los dos el servicio sigue (nivel warn); si caen ambos, cae (down) */
@@ -117,7 +129,10 @@ function renderStatus() {
       <span class="ctx-lbl">Modo manual</span>
       <span class="chip ${state.manual ? 'on' : ''}">${icon('hand', 14)}${state.manual ? 'Activo' : 'Inactivo'}</span>
     </button>`;
-  $('#status').innerHTML = `
+  $('#status').innerHTML = statusHtml();
+}
+function statusHtml() {
+  return `
     <h2>Estado del servicio</h2>
     <div class="checks">${statusItems().map(i => `
       <button class="check ${i.level}" onclick="openIssue('${i.k}')" aria-label="${i.name}: ${i.stateTxt}${i.ok ? '' : '. Responsable: ' + i.resp.join(' y ')}">
@@ -133,7 +148,18 @@ function renderStatus() {
    Cabecera: título + resumen. Cuerpo: el detalle de lo monitoreado (flujo, tabla o checklist)
    y, si hay falla, responsable → qué falló. */
 const mHead = (title, sub) => `<div class="m-head"><div class="m-title"><h3>${title}</h3><span class="m-sub">${sub}</span></div>${closeBtn()}</div>`;
-const stCell = (up, okTxt, downTxt) => `<span class="stc ${up ? 'ok' : 'down'}">${icon(up ? 'check' : 'x', 16)}${up ? okTxt : downTxt}</span>`;
+const stCell = (up, okTxt, downTxt, warn) => `<span class="stc ${up ? 'ok' : warn ? 'warn' : 'down'}">${icon(up ? 'check' : warn ? 'alert' : 'x', 16)}${up ? okTxt : downTxt}</span>`;
+
+/* IVR: los dos alcances en una tabla */
+function ivrTable() {
+  const { line800, auto } = state.ivr, last = timeStr(new Date(state.lastCheck));
+  return `<div class="dt-card"><table class="dt"><thead><tr><th>Alcance</th><th>Estado</th><th>Desde</th><th>Última verificación</th></tr></thead><tbody>
+    <tr class="${line800.up ? '' : 'down'}"><td><b>Línea 800</b></td>
+      <td>${stCell(line800.up, 'Operativa', 'Caída')}</td><td>${sinceTxt(line800.since)}</td><td>${last}</td></tr>
+    <tr class="${auto.up ? '' : 'down'}"><td><b>Ingreso de llamadas</b></td>
+      <td>${stCell(auto.up, 'Por el automatismo', 'Por línea directa', true)}</td><td>${sinceTxt(auto.since)}</td><td>${last}</td></tr>
+  </tbody></table></div>`;
+}
 
 /* Flujo de la automatización: una caja por paso, conectadas en orden.
    La caja caída se pone roja y la conexión que sale de ella queda cortada. */
@@ -194,12 +220,11 @@ function openIssue(k) {
     head = mHead('Detalle de aplicaciones', `${word} · ${up} de ${n} operativas`);
     body = appsTable() + `<div class="pending-note">${icon('info', 18)}<span>Aplicaciones de ejemplo: aún no se definen cuáles usa la automatización. Aquí se verá la lista real con su estado.</span></div>`;
   } else {
-    size = 'sm';
-    head = mHead('IVR', `${word} · ${state.ivr ? 'las llamadas pasan por el IVR' : 'operando por MicroSIP'}`);
-    body = it.ok ? lastCheck : '';
-    failed = `<div class="fail"><div class="fail-top">${icon('dialpad', 18, 'var(--error-600)')}<b>El IVR no responde</b></div>
-      <span class="muted">Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span>
-      <span class="microsip">${icon('phone', 14)}Operando por MicroSIP</span></div>`;
+    const { line800, auto } = state.ivr;
+    head = mHead('IVR', `${word}${!line800.up ? ' · no están entrando llamadas' : auto.up ? '' : ' · las llamadas no pasan por el automatismo'}`);
+    const note = !line800.up ? 'Con la línea 800 caída no entran llamadas, ni por el automatismo ni por línea directa.'
+      : !auto.up ? 'Mientras el IVR no esté operativo, las llamadas no pasan por el automatismo: entran por línea directa y se atienden en MicroSIP.' : '';
+    body = ivrTable() + (note ? `<p class="muted">${note}</p>` : '');
   }
   if (k === 'auto' && it.ok) body += lastCheck;
 
@@ -216,29 +241,89 @@ function openIssue(k) {
   openModal(head + body, size);
 }
 
-/* Contexto: entrada de llamadas y modo manual (solo informativo) */
-function openOp(k) {
-  const H = (ic, t, color) => `<div class="m-head">${icon(ic, 26, color)}<h3>${t}</h3>${closeBtn()}</div>`;
+/* ---------- Entrada de llamadas y modo manual: se cambian desde su modal ----------
+   Entrada: se elige la vía, se indica el motivo y se confirma. Modo manual: se activa con motivo
+   o se desactiva. Se ve el efecto antes de confirmar, queda registro de los cambios de hoy
+   y el aviso de confirmación permite deshacer durante 8 s. */
+const ROUTES = {
+  smart: { l: 'Smart routing', d: 'Las llamadas se enrutan según reglas (VNO, tipo de ticket, especialista).',
+    fx: 'Las llamadas nuevas se enrutarán según las reglas de VNO, tipo de ticket y especialista.' },
+  general: { l: 'Cola general', d: 'Todas las llamadas entran a una sola cola y se reparten por orden de llegada.',
+    fx: 'Las llamadas nuevas entrarán a una sola cola y se repartirán por orden de llegada.' },
+};
+const ROUTE_REASONS = ['Falla o lentitud del smart routing', 'Alta demanda de llamadas', 'Pocos especialistas disponibles', 'Indicación de supervisión', 'Otro'];
+const MANUAL_REASONS = ['Automatización interrumpida', 'Falla en aplicaciones', 'Falla de IVR o enlaces', 'Asignación automática con errores', 'Prueba', 'Otro'];
+let op = { k: null, pick: null, reason: '' }, opSnap = null;
+
+function opLogHtml(k) {
+  const list = [...state.opLog[k]].sort((a, b) => b.at - a.at);
+  const what = e => k === 'routing' ? ROUTES[e.to].l : e.to ? 'Activado' : 'Desactivado';
+  return `<section class="op-log"><h4>Cambios de hoy</h4>${list.length ? `<ul>${list.map(e => `<li>
+    <span class="op-t">${sinceTxt(e.at)}</span><b>${what(e)}</b><span class="op-who">${e.who}${e.reason ? ' · ' + e.reason : ''}</span></li>`).join('')}</ul>`
+    : '<p class="tk-none">Sin cambios hoy.</p>'}</section>`;
+}
+const reasonSel = (list, label) => `<div class="m-sec"><label class="label" for="op-reason">${label}</label>
+  <select class="select" id="op-reason" onchange="op.reason=this.value;renderOp()"><option value="" disabled ${op.reason ? '' : 'selected'}>Selecciona un motivo</option>${list.map(r => `<option ${op.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
+
+function openOp(k) { op = { k, pick: k === 'routing' ? state.routing : null, reason: '' }; renderOp(); }
+function renderOp() {
+  /* Al re-dibujar se devuelve el foco al mismo control (opción o motivo) */
+  const a = document.activeElement, key = a && $('#modal').contains(a) && (a.getAttribute('onclick') || a.getAttribute('onchange'));
   let html;
-  if (k === 'routing') {
-    const r = state.routing === 'smart';
-    const active = '<b style="color:var(--text-success)">● Activa ahora</b>';
-    html = H('fork', 'Entrada de llamadas', 'var(--blue-support-500)') + `
-      <div class="m-grid">
-        <div class="box ${!r ? 'green' : ''}"><b>Cola general</b><span class="muted">Todas las llamadas entran a una sola cola y se reparten por orden de llegada.</span>${!r ? active : ''}</div>
-        <div class="box ${r ? 'green' : ''}"><b>Smart routing</b><span class="muted">Las llamadas se enrutan según reglas (VNO, tipo de ticket, especialista).</span>${r ? active : ''}</div>
-      </div>
-      <div class="m-sec"><span class="label">Llamadas de hoy por vía</span><table class="dtable"><thead><tr><th>Vía</th><th>Llamadas</th><th>Desde</th></tr></thead><tbody>
-      <tr><td>Smart routing</td><td><b>${r ? 21 : 14}</b></td><td>${r ? '08:00' : '08:00 – 10:12'}</td></tr><tr><td>Cola general</td><td><b>${r ? 0 : 7}</b></td><td>${r ? '—' : '10:12'}</td></tr></tbody></table></div>
-      <div class="pending-note">${icon('lock', 18)}<span>El cambio de vía no se hace desde el dashboard (fuera de alcance por ahora).</span></div>`;
+  if (op.k === 'routing') {
+    const cur = state.routing, change = op.pick !== cur, to = ROUTES[op.pick];
+    html = mHead('Entrada de llamadas', `${ROUTES[cur].l} · activa desde las ${sinceTxt(state.routingSince)}`) + `
+      <div class="op-opts" role="radiogroup" aria-label="Vía de entrada de llamadas">${Object.entries(ROUTES).map(([id, r]) => `
+        <button class="op-opt ${op.pick === id ? 'sel' : ''}" role="radio" aria-checked="${op.pick === id}" onclick="op.pick='${id}';renderOp()">
+          <span class="op-radio" aria-hidden="true"></span><b>${r.l}</b>${id === cur ? '<span class="op-now">Activa</span>' : ''}
+          <span class="op-d">${r.d}</span></button>`).join('')}</div>
+      ${change ? `<div class="op-fx" role="note">${icon('info', 18)}<span><b>Al cambiar a ${to.l}:</b> ${to.fx} Las llamadas en curso no se cortan ni cambian de especialista.</span></div>
+        ${reasonSel(ROUTE_REASONS, 'Motivo del cambio')}` : ''}
+      ${opLogHtml('routing')}
+      <div class="m-foot">${change
+        ? `<button class="btn-sec" onclick="closeModal()">Cancelar</button><button class="btn-pri" ${op.reason ? '' : 'disabled'} onclick="applyRouting()">${icon('fork', 17)}Cambiar a ${to.l}</button>`
+        : '<button class="btn-sec" onclick="closeModal()">Cerrar</button>'}</div>`;
   } else {
-    html = H('hand', 'Modo manual', state.manual ? 'var(--warning-600)' : 'var(--icon-secondary)') + `
-      <div class="box ${state.manual ? 'amber' : ''}"><b style="font-size:18px;color:${state.manual ? 'var(--text-warning)' : 'var(--text-tertiary)'}">${state.manual ? 'Activo' : 'Inactivo'}</b>
-      <span class="muted">${state.manual ? 'Activado a las 10:41. Mientras esté activo, cada ticket en espera debe asignarse con el botón “Asignar”.' : 'La automatización está asignando los tickets.'}</span></div>
-      <div class="pending-note">${icon('lock', 18)}<span>Activar o desactivar el modo manual desde aquí no está contemplado por ahora; el dashboard solo informa el estado.</span></div>`;
+    const on = state.manual, autoDown = state.steps.some(x => !x.up), waiting = TICKETS.filter(isUnassigned).length;
+    const since = on && state.manualSince ? ` desde las ${hhmm(new Date(state.manualSince))}` : '';
+    html = mHead('Modo manual', on ? `Activo${since}` : 'Inactivo · la automatización asigna los tickets') + `
+      <div class="op-state ${on ? 'on' : ''}">${icon('hand', 24)}<div><b>${on ? 'Asignación manual' : 'Asignación automática'}</b>
+        <span>${on ? `${state.manualBy ? state.manualBy + (state.manualReason ? ' · ' + state.manualReason : '') : 'Los tickets en espera se asignan desde este dashboard.'}`
+          : 'La automatización asigna cada ticket nuevo a un especialista disponible.'}</span></div>
+        <span class="op-count"><b>${waiting}</b> en espera de asignar</span></div>
+      ${!on && autoDown ? `<div class="m-alert err" role="note">${icon('alert-c', 16)}La automatización está interrumpida: los tickets nuevos no se asignan solos. Se recomienda activar el modo manual.</div>` : ''}
+      ${on && autoDown ? `<div class="m-alert warn" role="note">${icon('alert', 16)}La automatización sigue interrumpida: si desactivas el modo manual, los tickets nuevos no se asignarán.</div>` : ''}
+      <div class="op-fx" role="note">${icon('info', 18)}<span>${on
+        ? '<b>Al desactivarlo:</b> la automatización vuelve a asignar los tickets nuevos. Los que se asignaron a mano se mantienen con su especialista.'
+        : '<b>Al activarlo:</b> se detiene la asignación automática. Los tickets nuevos quedan en <i>En espera de asignar</i> y cada uno se asigna con <i>Asignar</i>.'}</span></div>
+      ${on ? '' : reasonSel(MANUAL_REASONS, 'Motivo para activarlo')}
+      ${opLogHtml('manual')}
+      <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cancelar</button>${on
+        ? `<button class="btn-pri" onclick="applyManual()">${icon('bot', 17)}Desactivar modo manual</button>`
+        : `<button class="btn-warn" ${op.reason ? '' : 'disabled'} onclick="applyManual()">${icon('hand', 17)}Activar modo manual</button>`}</div>`;
   }
   openModal(html, 'sm');
+  if (key) [...$('#modal').querySelectorAll('[onclick],[onchange]')].find(e => (e.getAttribute('onclick') || e.getAttribute('onchange')) === key)?.focus();
 }
+const opSnapshot = () => JSON.parse(JSON.stringify({ routing: state.routing, routingSince: state.routingSince, manual: state.manual,
+  manualSince: state.manualSince, manualBy: state.manualBy, manualReason: state.manualReason, opLog: state.opLog }));
+function applyRouting() {
+  opSnap = opSnapshot();
+  const now = Date.now();
+  state.routing = op.pick; state.routingSince = now;
+  state.opLog.routing.push({ at: now, to: op.pick, who: 'Tú', reason: op.reason });
+  closeModal(); renderAll();
+  toast(`${icon('check-circle', 20, 'var(--success-400)')}<span>Entrada de llamadas: <b>${ROUTES[op.pick].l}</b></span><button class="toast-undo" onclick="undoOp()">Deshacer</button>`, 8000);
+}
+function applyManual() {
+  opSnap = opSnapshot();
+  const now = Date.now(), on = !state.manual;
+  Object.assign(state, on ? { manual: true, manualSince: now, manualBy: 'Tú', manualReason: op.reason } : { manual: false, manualSince: null, manualBy: null, manualReason: null });
+  state.opLog.manual.push({ at: now, to: on, who: 'Tú', reason: on ? op.reason : '' });
+  closeModal(); renderAll();
+  toast(`${icon('check-circle', 20, 'var(--success-400)')}<span>Modo manual <b>${on ? 'activado' : 'desactivado'}</b></span><button class="toast-undo" onclick="undoOp()">Deshacer</button>`, 8000);
+}
+function undoOp() { if (!opSnap) return; Object.assign(state, opSnap); opSnap = null; renderAll(); hideToast(); }
 
 /* =========================================================
    INDICADORES DE TICKETS (cada indicador abre su detalle)
@@ -250,16 +335,7 @@ function kpiTone(k) {
   if (k.warn && k.warn()) return 't-amber';
   return '';
 }
-/* En TV solo lo que es trabajo del especialista ahora, no desempeño ni automatización.
-   Asignados = los que están abiertos en este momento (lo mismo que la bandeja). */
-const TV_KPIS = ['fsla', 'esp', 'pce', 'asg'];
-const tvVal = k => k.k === 'asg' ? TICKETS.filter(t => t.q === 'asg' || t.q === 'out').length : val(k);
 function renderKpis() {
-  if (TV) {
-    $('#kpis').innerHTML = TV_KPIS.map(id => KPIS.find(x => x.k === id)).map(k => `<div class="tile kpi ${kpiTone(k)}">
-      <span class="val">${icon(k.i, 38, k.c)}${tvVal(k)}</span><span class="lbl">${k.l}</span></div>`).join('');
-    return;
-  }
   $('#kpis').innerHTML = KPIS.map(k => `<button class="tile kpi ${kpiTone(k)}" onclick="openIndicator('${k.k}')">
     <span class="lbl">${k.l}</span><span class="val">${icon(k.i, 22, k.c)}${val(k)}</span></button>`).join('');
 }
@@ -289,15 +365,35 @@ const tipoTag = (t, n) => `<span class="tag ${{ Nuevo: 't-nuevo', Reaperturado: 
 const slaTag = s => s === 'in' ? '<span class="tag sla-in">Dentro de SLA</span>' : '<span class="tag sla-out">Fuera de SLA</span>';
 const stTag = s => s === 'espera' ? '<span class="tag t-espera">En espera</span>' : s === 'curso' ? '<span class="tag t-curso">En curso</span>' : '';
 
+/* Llamadas del ticket: la actual (si hay) y las anteriores.
+   Prototipo: las anteriores son de ejemplo, derivadas del n° de ticket para que cada uno tenga las suyas
+   y el tooltip del teléfono y el detalle muestren lo mismo. */
+const onCallName = t => (t.esp || []).find(e => e.m === 'call')?.n;
+const ownerName = t => (t.esp || []).filter(e => e.m === 'ticket').map(e => e.n).pop();
+function callLog(t) {
+  if (!t.call || t.call === 'none') return { now: null, prev: [] };
+  const h = [...t.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const n = t.call === 'waiting' ? 0 : 1 + h % 2;
+  const prev = Array.from({ length: n }, (_, i) => {
+    const s = 95 + (h >>> (i * 5)) % 330;
+    return { n: SPECS[(h + i * 5) % SPECS.length].name, d: Math.floor(s / 60) + ':' + pad(s % 60) };
+  });
+  const now = callLive(t) && onCallName(t) ? { n: onCallName(t), d: '10:21' } : null;
+  return { now, prev };
+}
+/* Estado de la llamada, con el mismo color que el ícono de teléfono de la tarjeta */
+/* Color del teléfono: verde con llamada en curso, rojo solo si el ticket está fuera de SLA, gris si ya terminó */
+const callLive = t => t.call === 'active' || t.call === 'alert';
+const phoneCls = t => t.q !== 'hist' && isLate(t) ? 'alert' : callLive(t) ? 'active' : '';
+
 /* Ícono de teléfono: color según la llamada + historial en tooltip */
 function phoneBox(t) {
   if (t.call === 'none' || t.call === 'waiting') return '';
-  const cls = t.call === 'active' ? 'active' : t.call === 'alert' ? 'alert' : '';
-  const now = t.call === 'active' && t.esp ? `<span class="sec now">LLAMADA ACTUAL</span><span class="row">${t.esp[0].n}<span>En llamada <b>10:21</b></span></span>` : '';
+  const cls = phoneCls(t);
+  const { now, prev } = callLog(t);
   return `<span class="phone ${cls}" tabindex="0" aria-label="Historial de llamadas del ticket">${icon('phone', 15)}
-    <span class="tip">${now}<span class="sec">LLAMADAS ANTERIORES</span>
-    <span class="row">Santiago Torres<span>Duración <b>5:13</b></span></span>
-    <span class="row">Felipe Ríos<span>Duración <b>2:51</b></span></span></span></span>`;
+    <span class="tip">${now ? `<span class="sec now">LLAMADA ACTUAL</span><span class="row">${now.n}<span>En llamada <b>${now.d}</b></span></span>` : ''}<span class="sec">LLAMADAS ANTERIORES</span>
+    ${prev.map(c => `<span class="row">${c.n}<span>Duración <b>${c.d}</b></span></span>`).join('')}</span></span>`;
 }
 const espTags = t => (t.esp || []).map(e => `<span class="tag person">${icon(e.m === 'call' ? 'phone' : 'file', 13)}${e.n}</span>`).join('');
 const vnoTag = t => `<span class="tag vno-tag">${t.vno}</span>`;
@@ -316,19 +412,41 @@ function miniAction(t) {
 /* Lado derecho del pie: SLA (si aplica) + acción */
 const footRight = (t, withSla = true) => `<span class="foot-r">${withSla ? `<span>SLA: ${t.sla || SLA_MIN} min</span>` : ''}${miniAction(t)}</span>`;
 
+/* Reaperturas: una fila por reapertura (Reapertura 1, 2…), con su hora y quién tomó el ticket.
+   occasions[0] es el ingreso original; occasions[n] la reapertura n; la última es la actual (datos vivos del ticket). */
+function reopens(t) {
+  const n = t.reopenCount || 0, occ = t.occasions || [];
+  return Array.from({ length: n }, (_, k) => {
+    const i = k + 1, cur = i === n;
+    return { l: `Reapertura ${i}`, at: cur ? t.start : occ[i]?.at, esp: cur ? [...new Set((t.esp || []).map(e => e.n))] : occ[i]?.esp || [], cur };
+  });
+}
+function reopenList(t, compact) {
+  if (!t.reopenCount) return '';
+  const o = t.occasions?.[0];
+  return `<ul class="reo ${compact ? 'compact' : ''}">${reopens(t).map(r => `<li class="${r.cur ? 'cur' : ''}">
+    <span class="reo-h"><b>${r.l}</b>${r.cur ? '<span class="reo-now">Actual</span>' : ''}<span class="reo-t">${r.at ? sinceTxt(r.at) : ''}</span></span>
+    <span class="reo-p">${r.esp.length ? r.esp.join(', ') : 'Sin asignar'}</span></li>`).join('')}</ul>
+    ${o ? `<p class="reo-orig">Ingreso original ${sinceTxt(o.at)} · ${o.esp.join(', ')}</p>` : ''}`;
+}
+
 /* Reapertura: el reloj visible se reinició; la fecha original queda guardada */
 function reopenLine(t) {
   if (!t.originalAt) return '';
   const o = new Date(t.originalAt);
   return `<span class="reopen-info" tabindex="0">${icon('rotate', 12)}Reaperturado ${hhmm(new Date(t.start))} · Original ${ddmm(o)} ${hhmm(o)}
-    <span class="pop">El tiempo visible vuelve a cero cada vez que el ticket se reapertura. La fecha de ingreso original (${ddmm(o)} ${hhmm(o)}) y las ${t.reopenCount} reapertura(s) quedan registradas en el detalle del ticket.</span></span>`;
+    <span class="pop">El tiempo visible vuelve a cero cada vez que el ticket se reapertura.${reopenList(t, true)}</span></span>`;
 }
 const barPct = t => Math.min(100, elapsed(t) / (t.sla * MIN) * 100);
+
+/* Aviso de reaperturas reiteradas (3 o más) */
+const reopenAlert = t => manyReopens(t) ? `<div class="reopen-alert" role="note">${icon('rotate', 15)}Reaperturado ${t.reopenCount} veces · revisar el caso</div>` : '';
 
 function waitingCard(t) {
   const cw = callWaitingOn(t);
   const wait = t.st === 'espera';
   return `<article class="ticket ${cw ? 'call-waiting' : ''} ${isLate(t) ? 'danger' : ''}" id="tk-${t.id}">
+    ${reopenAlert(t)}
     ${cw ? `<div class="callbar" role="status"><span class="ring-ic">${icon('phone-in', 17)}</span>Llamada esperando<span class="who">· ${t.caller}</span><span class="w" data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</span></div>` : ''}
     <div class="t-top"><div class="t-info">
       <div class="tags">${phoneBox(t)}${espTags(t)}${stTag(t.st)}${isLate(t) ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo, t.reopenCount)}</div>
@@ -342,6 +460,7 @@ function waitingCard(t) {
 function assignedCard(t) {
   const out = isOut(t);
   return `<article class="ticket ${out ? 'danger' : ''}" id="tk-${t.id}">
+    ${reopenAlert(t)}
     ${t.pendingChange ? `<div style="display:flex"><span class="tag pending">${icon('clock', 13)}P. cambio de estado</span></div>` : ''}
     <div class="t-top"><div class="t-info">
       <div class="tags">${phoneBox(t)}${espTags(t)}${out ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo, t.reopenCount)}</div>
@@ -353,99 +472,172 @@ function assignedCard(t) {
   </article>`;
 }
 
-function historyCard(t) {
-  const out = t.slaTag === 'out';
-  return `<article class="ticket" id="tk-${t.id}"><div class="t-top"><div class="t-info">
-    <div class="tags">${phoneBox(t)}${espTags(t)}${vnoTag(t)}${slaTag(t.slaTag)}</div>
-    <button class="t-id" onclick="openTicket('${t.id}')">${t.id} <small>Asignado ${t.origen === 'API' ? 'por API' : 'manual'}</small></button></div>
-    <div class="t-time"><div class="l">Duración</div><div class="v" style="color:${out ? 'var(--text-error)' : 'var(--text-success)'}">${t.curso}</div></div></div>
-    <div class="t-foot"><span>${icon('clock', 12)}Cambio de estado: ${t.change}</span></div>
-  </article>`;
-}
 
 /* Aviso rojo en la cabecera de la bandeja: cuántos tickets pasaron su SLA */
 const latePill = list => { const n = list.filter(isLate).length; return n ? `<span class="count-pill late">${n} fuera de SLA</span>` : ''; };
 
-/* ---------- Fila compacta para TV: ID, avisos, especialista · VNO · tipo, tiempo grande y barra de SLA ---------- */
-function tvRow(t) {
-  const late = isLate(t), cw = callWaitingOn(t), wait = isUnassigned(t), out = isOut(t);
-  const curso = t.q === 'wait' && !wait;   // en espera pero ya en curso con un especialista
-  const who = t.esp ? t.esp[t.esp.length - 1].n : 'Sin asignar';
-  /* Estado del ticket, siempre visible junto al ID; fuera de SLA manda sobre los demás */
-  const st = late ? `<span class="tv-flag late">${icon('alert-c', 22)}Fuera de SLA</span>`
-    : wait ? '<span class="tv-flag espera">En espera</span>'
-    : `<span class="tv-flag neutral">${curso ? 'En curso' : 'Asignado'}</span>`;
-  const flags = [st,
-    cw ? `<span class="tv-flag call">${icon('phone-in', 22)}Llamando <b data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</b></span>` : '',
-    t.pendingChange ? `<span class="tv-flag pend">${icon('clock', 22)}Pend. cambio de estado</span>` : '',
-  ].join('');
-  const meta = [who, t.vno, t.tipo && tipoTxt(t.tipo, t.reopenCount)].filter(Boolean).join(' · ');
-  let lbl, v, color;
-  if (out) { lbl = 'Transcurrido'; v = `<b class="v" data-el="${t.id}">${mmss(elapsed(t))}</b>`; color = 'var(--text-error)'; }
-  else if (t.q === 'asg') { lbl = 'Restante'; v = `<b class="v" data-rem="${t.id}">${mmss(remaining(t))}</b>`; color = timeColor(t); }
-  else { lbl = curso ? 'En curso' : 'Sin asignar'; v = `<b class="v" data-el="${t.id}">${mmss(elapsed(t))}</b>`; color = curso ? 'var(--text-tertiary)' : timeColor(t); }
-  const bar = curso ? '' : `<div class="bar"><i data-bar="${t.id}" style="width:${barPct(t)}%;background:${out ? 'var(--error-600)' : timeColor(t)}"></i></div>`;
-  return `<article class="tv-row ${late ? 'late' : ''} ${cw ? 'call' : ''}" id="tk-${t.id}" data-late="${late ? 1 : ''}">
-    <div class="tv-main"><b class="tv-id">${t.id}</b>${flags}</div>
-    <div class="tv-meta">${meta}</div>
-    <div class="tv-time" style="color:${color}"><span class="l">${lbl}</span>${v}</div>
-    ${bar}</article>`;
-}
-
-/* TV: muestra solo las filas que caben enteras y resume el resto en "+N más".
-   Como las bandejas van ordenadas por urgencia, lo que queda oculto es lo menos urgente. */
-function fitList(el) {
-  el.querySelector('.tv-more')?.remove();
-  const rows = [...el.querySelectorAll('.tv-row')];
-  rows.forEach(r => { r.hidden = false; });
-  if (!rows.length) return;
-  const bottom = el.getBoundingClientRect().bottom + 1;
-  if (rows[rows.length - 1].getBoundingClientRect().bottom <= bottom) return;
-  const more = document.createElement('div'); more.className = 'tv-more'; el.append(more);
-  let n = 0;
-  for (let i = rows.length - 1; i > 0; i--) {
-    rows[i].hidden = true; n++;
-    const late = rows.filter(r => r.hidden && r.dataset.late).length;
-    more.textContent = `+${n} ticket${n > 1 ? 's' : ''} más${late ? ` · ${late} fuera de SLA` : ''}`;
-    more.classList.toggle('late', !!late);
-    if (more.getBoundingClientRect().bottom <= bottom) break;
-  }
-}
-const fitLists = () => { if (TV) ['#waiting', '#assigned'].forEach(s => fitList($(s))); };
 
 function renderTickets() {
   /* Orden por urgencia: llamada esperando primero, luego el que lleva más tiempo sin asignar */
   const w = TICKETS.filter(t => t.q === 'wait').sort((a, b) => (callWaitingOn(b) - callWaitingOn(a)) || (elapsed(b) - elapsed(a)));
-  $('#waiting').innerHTML = w.length ? w.map(TV ? tvRow : waitingCard).join('') : `<div class="empty">${icon('check-circle', 26)}<span>Sin tickets en espera: todo está asignado.</span></div>`;
+  $('#waiting').innerHTML = w.length ? w.map(waitingCard).join('') : `<div class="empty">${icon('check-circle', 26)}<span>Sin tickets en espera: todo está asignado.</span></div>`;
   const nWait = w.filter(callWaitingOn).length;
   $('#wait-pill').innerHTML = (nWait ? `<span class="count-pill"><i></i>${nWait} llamada${nWait > 1 ? 's' : ''} esperando</span>` : '') + latePill(w);
   /* Asignados: el que vence antes, arriba; los fuera de SLA quedan primero, en rojo */
   const asgList = TICKETS.filter(t => t.q === 'asg' || t.q === 'out').sort((a, b) => remaining(a) - remaining(b));
-  $('#assigned').innerHTML = asgList.length ? asgList.map(TV ? tvRow : assignedCard).join('') : `<div class="empty">${icon('inbox', 26)}<span>Sin tickets asignados en curso.</span></div>`;
+  $('#assigned').innerHTML = asgList.length ? asgList.map(assignedCard).join('') : `<div class="empty">${icon('inbox', 26)}<span>Sin tickets asignados en curso.</span></div>`;
   $('#asg-pill').innerHTML = latePill(asgList);
-  const hist = TICKETS.filter(t => t.q === 'hist');
-  $('#history').innerHTML = hist.length ? hist.map(historyCard).join('') : `<div class="empty">${icon('history', 26)}<span>Todavía no hay tickets cerrados hoy.</span></div>`;
+  renderHistory();
   outSig = TICKETS.filter(isLate).map(t => t.id).join();
   /* Contadores de cada bandeja */
   $('#wait-count').textContent = w.length;
   $('#asg-count').textContent = asgList.length;
-  $('#hist-count').textContent = hist.length;
+}
+
+/* Historial: búsqueda (n° de ticket, especialista o VNO) + filtros por SLA, asignación y VNO.
+   Los controles se arman una sola vez para no perder el foco al re-dibujar. */
+const histAll = () => TICKETS.filter(t => t.q === 'hist');
+function initHistFilters() {
+  const vnos = [...new Set(histAll().map(t => t.vno))].sort();
+  const sel = (id, label, opts) => `<label class="h-sel"><span>${label}</span><select class="select" id="${id}" onchange="renderHistory(true)">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`;
+  $('#hist-filters').innerHTML = `
+    <div class="search h-search"><input id="hist-q" type="search" aria-label="Buscar en el historial" placeholder="Buscar por n° de ticket, especialista o VNO" oninput="renderHistory(true)"></div>
+    ${sel('hist-sla', 'SLA', [['all', 'Todos'], ['in', 'Dentro de SLA'], ['out', 'Fuera de SLA']])}
+    ${sel('hist-org', 'Asignación', [['all', 'Todas'], ['API', 'Por API'], ['manual', 'Manual']])}
+    ${sel('hist-vno', 'VNO', [['all', 'Todos'], ...vnos.map(v => [v, v])])}
+    <button class="btn-out h-clear" id="hist-clear" onclick="clearHistFilters()" hidden>${icon('x', 15)}Limpiar</button>`;
+}
+function clearHistFilters() {
+  $('#hist-q').value = ''; ['#hist-sla', '#hist-org', '#hist-vno'].forEach(s => { $(s).value = 'all'; });
+  renderHistory(true); $('#hist-q').focus();
+}
+/* Tabla del historial: ordenable (ticket, especialista, duración, cierre), de 25 en 25; cada fila abre el detalle */
+const HIST_PAGE = 20;
+let histSort = { k: 'closedAt', dir: -1 }, histPage = 0;
+const lastEsp = t => t.esp ? t.esp[t.esp.length - 1].n : '';
+const HIST_COLS = [
+  { k: 'id', l: 'Ticket', v: t => t.id },
+  { k: 'esp', l: 'Especialista', v: lastEsp },
+  { l: 'VNO' }, { l: 'Tipo' }, { l: 'Asignación' },
+  { k: 'dur', l: 'Duración', v: t => t.dur, num: true },
+  { l: 'Cambio de estado' }, { l: 'SLA' },
+  { k: 'closedAt', l: 'Cierre', v: t => t.closedAt, num: true },
+];
+function sortHist(k) {
+  histSort = histSort.k === k ? { k, dir: -histSort.dir } : { k, dir: HIST_COLS.find(c => c.k === k).num ? -1 : 1 };
+  renderHistory(); document.querySelector(`[data-sort="${k}"]`)?.focus();
+}
+function goHist(n) {
+  histPage = n; renderHistory();
+  $('#history').closest('.card')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  document.querySelector(`#history [data-pg="${n}"]`)?.focus({ preventScroll: true });
+}
+/* Páginas a mostrar: primera, última y vecinas de la actual; los saltos se marcan con "…" */
+function pageList(cur, total) {
+  const keep = new Set([0, total - 1, cur - 1, cur, cur + 1].filter(i => i >= 0 && i < total));
+  const out = []; [...keep].sort((a, b) => a - b).forEach((i, k, arr) => { if (k && i - arr[k - 1] > 1) out.push(null); out.push(i); });
+  return out;
+}
+function pager(cur, total) {
+  if (total < 2) return '';
+  const btn = (n, label, aria, dis) => `<button class="pg ${n === cur && !aria ? 'on' : ''}" ${dis ? 'disabled' : `onclick="goHist(${n})"`} ${aria ? `aria-label="${aria}"` : `data-pg="${n}" aria-label="Página ${n + 1}"`} ${n === cur && !aria ? 'aria-current="page"' : ''}>${label}</button>`;
+  return `<nav class="pager" aria-label="Páginas del historial">
+    ${btn(cur - 1, icon('chevron', 16, '', 'style="transform:scaleX(-1)"'), 'Página anterior', cur === 0)}
+    ${pageList(cur, total).map(i => i === null ? '<span class="pg-gap" aria-hidden="true">…</span>' : btn(i, i + 1)).join('')}
+    ${btn(cur + 1, icon('chevron', 16), 'Página siguiente', cur === total - 1)}</nav>`;
+}
+function renderHistory(reset) {
+  if (reset) histPage = 0;
+  const all = histAll();
+  const q = $('#hist-q').value.trim().toLowerCase(), sla = $('#hist-sla').value, org = $('#hist-org').value, vno = $('#hist-vno').value;
+  const col = HIST_COLS.find(c => c.k === histSort.k);
+  const hist = all.filter(t => (!q || [t.id, t.vno, ...(t.esp || []).map(e => e.n)].join(' ').toLowerCase().includes(q))
+    && (sla === 'all' || t.slaTag === sla) && (org === 'all' || t.origen === org) && (vno === 'all' || t.vno === vno))
+    .sort((a, b) => { const x = col.v(a), y = col.v(b); return (x > y ? 1 : x < y ? -1 : 0) * histSort.dir; });
+  const filtered = !!q || sla !== 'all' || org !== 'all' || vno !== 'all';
+  const pages = Math.ceil(hist.length / HIST_PAGE);
+  histPage = Math.max(0, Math.min(histPage, pages - 1));
+  const from = histPage * HIST_PAGE, page = hist.slice(from, from + HIST_PAGE);
+  const th = c => c.k
+    ? `<th class="${c.num ? 'num' : ''}" aria-sort="${histSort.k === c.k ? (histSort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="th-sort ${histSort.k === c.k ? 'on' : ''}" data-sort="${c.k}" onclick="sortHist('${c.k}')">${c.l}<span class="sort-ic" aria-hidden="true">${histSort.k === c.k ? (histSort.dir > 0 ? '↑' : '↓') : '↕'}</span></button></th>`
+    : `<th>${c.l}</th>`;
+  $('#history').innerHTML = !all.length ? `<div class="empty">${icon('history', 26)}<span>Todavía no hay tickets cerrados hoy.</span></div>`
+    : !hist.length ? `<div class="empty">${icon('history', 26)}<span>Sin tickets con esta búsqueda o filtros.</span></div>`
+    : `<div class="dt-card"><table class="dt hist"><thead><tr>${HIST_COLS.map(th).join('')}</tr></thead><tbody>${page.map(t => `
+      <tr onclick="openTicket('${t.id}')">
+        <td><button class="t-id" onclick="event.stopPropagation();openTicket('${t.id}')">${t.id}</button></td>
+        <td>${lastEsp(t) || '—'}</td><td>${t.vno}</td><td>${t.tipo ? tipoTag(t.tipo, t.reopenCount) : ''}</td>
+        <td>${t.origen === 'API' ? 'Por API' : 'Manual'}</td>
+        <td class="num"><b style="color:${t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)'}">${t.curso}</b></td>
+        <td>${t.change}</td><td>${slaTag(t.slaTag)}</td>
+        <td class="num">${sinceTxt(t.closedAt)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="h-foot"><span>Mostrando ${from + 1}–${from + page.length} de ${hist.length}</span>${pager(histPage, pages)}</div>`;
+  $('#hist-count').textContent = filtered ? `${hist.length} de ${all.length}` : all.length;
+  $('#hist-clear').hidden = !filtered;
 }
 
 /* Detalle del ticket */
+/* ---------- Detalle de ticket ----------
+   Arriba lo que hay que saber de un vistazo (estado, avisos, tiempo contra el SLA);
+   abajo quién lo tiene, cómo llegó y su recorrido (ocasiones y llamadas). El reloj se actualiza solo. */
+let mTk = null;
+const qState = t => t.q === 'hist' ? ['Cerrado', 't-curso'] : isLate(t) ? ['Fuera de SLA', 'sla-out'] : isUnassigned(t) ? ['En espera', 't-espera'] : t.q === 'wait' ? ['En curso', 't-curso'] : ['Asignado', 't-curso'];
+function tkTime(t) {
+  if (t.q === 'hist') {
+    const c = t.slaTag === 'out' ? 'var(--error-600)' : 'var(--success-600)';
+    return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: Math.min(100, t.dur / (SLA_MIN * 60) * 100), bc: c,
+      facts: [['Cerrado', sinceTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${SLA_MIN} min`]] };
+  }
+  const out = isOut(t), wait = isUnassigned(t), curso = t.q === 'wait' && !wait, due = t.start + t.sla * MIN;
+  const facts = [[t.originalAt ? 'Reaperturado' : 'Ingresó', sinceTxt(t.start)], ['SLA', `${t.sla} min`], [Date.now() > due ? 'Venció' : 'Vence', sinceTxt(due)]];
+  if (out) return { l: 'Tiempo transcurrido', v: mmss(elapsed(t)), c: 'var(--text-error)', pct: 100, bc: 'var(--error-600)', facts };
+  if (t.q === 'asg') return { l: 'Tiempo restante', v: mmss(remaining(t)), c: timeColor(t), pct: barPct(t), bc: timeColor(t), facts };
+  if (curso) return { l: 'Tiempo en curso', v: mmss(elapsed(t)), c: 'var(--text-secondary)', pct: null, facts };
+  return { l: 'Tiempo sin asignar', v: mmss(elapsed(t)), c: timeColor(t), pct: barPct(t), bc: timeColor(t), facts };
+}
+function tkTimeHtml(t) {
+  const x = tkTime(t);
+  return `<div class="tk-clock"><span class="tk-l">${x.l}</span><b class="tk-v" style="color:${x.c}">${x.v}</b></div>
+    <dl class="tk-facts">${x.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${x.pct === null ? '' : `<div class="bar tk-bar" role="img" aria-label="${Math.round(x.pct)}% del SLA usado"><i style="width:${x.pct}%;background:${x.bc}"></i></div>`}`;
+}
+function tkAlerts(t) {
+  const a = [];
+  if (callWaitingOn(t)) a.push(`<div class="callbar" role="status"><span class="ring-ic">${icon('phone-in', 17)}</span>Llamada esperando<span class="who">· ${t.caller}</span><span class="w" data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</span></div>`);
+  if (t.q !== 'hist' && isLate(t)) a.push(`<div class="m-alert err" role="note">${icon('alert-c', 16)}Fuera de SLA desde las ${hhmm(new Date(t.start + t.sla * MIN))}${isUnassigned(t) ? ' · sigue sin asignar' : ''}</div>`);
+  if (manyReopens(t)) a.push(`<div class="m-alert warn" role="note">${icon('rotate', 16)}Reaperturado ${t.reopenCount} veces · revisar el caso</div>`);
+  if (t.pendingChange) a.push(`<div class="m-alert warn" role="note">${icon('clock', 16)}Pendiente de cambio de estado · no se ha actualizado en el plazo esperado</div>`);
+  return a.length ? `<div class="m-alerts">${a.join('')}</div>` : '';
+}
 function openTicket(id) {
-  const t = byId(id);
-  openModal(`<div class="m-head">${icon('file', 26, 'var(--blue-support-500)')}<h3>${t.id} <small>· ${t.vno}</small></h3>${closeBtn()}</div>
-    <div class="m-grid">
-      <div style="display:flex;flex-direction:column;gap:18px">
-        <div class="m-sec"><span class="label">Estado</span><div class="tags">${stTag(t.st)}${t.tipo ? tipoTag(t.tipo, t.reopenCount) : slaTag(t.slaTag)}</div></div>
-        <div class="m-sec"><span class="label">Especialista</span><p>${t.esp ? t.esp.map(e => e.n + (e.m === 'call' ? ' (llamada)' : ' (ticket)')).join(' · ') : 'Sin asignar'}</p></div>
-      </div>
-      <div class="m-sec"><span class="label">Tiempo</span><b style="font-size:26px;font-variant-numeric:tabular-nums">${t.start ? mmss(elapsed(t)) : t.curso}</b></div>
-    </div>
-    <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cerrar</button>${t.q === 'hist' ? '' : isUnassigned(t)
+  const t = byId(id), back = TV ? tvBack : null;
+  const [stL, stC] = qState(t);
+  const owner = ownerName(t);
+  const { now, prev } = callLog(t);
+  const person = (n, ic, empty) => n ? `<span class="tk-person">${icon(ic, 15)}${n}</span>` : `<span class="tk-none">${empty}</span>`;
+  const calls = [
+    t.call === 'waiting' ? `<li><span class="tk-c-ic wait">${icon('phone-in', 14)}</span><b>${t.caller}</b><span>Esperando <b data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</b></span></li>` : '',
+    now ? `<li><span class="tk-c-ic ${phoneCls(t)}">${icon('phone', 14)}</span><b>${now.n}</b><span>En llamada <b>${now.d}</b></span></li>` : '',
+    ...prev.map(c => `<li><span class="tk-c-ic">${icon('phone', 14)}</span><b>${c.n}</b><span>Duración <b>${c.d}</b></span></li>`),
+  ].join('');
+  const nCalls = prev.length + (now ? 1 : 0) + (t.call === 'waiting' ? 1 : 0);
+  const sec = (h, n, body, empty) => `<section class="tk-sec"><h4>${h}${n ? ` <span class="count neutral">${n}</span>` : ''}</h4>${n ? body : `<p class="tk-none">${empty}</p>`}</section>`;
+  openModal(`<div class="m-head tk-head">${icon('file', 26, 'var(--blue-support-500)')}
+      <div class="tk-title"><h3>${t.id} <small>· ${t.vno}</small></h3>
+        <div class="tags"><span class="tag ${stC}">${stL}</span>${t.tipo ? tipoTag(t.tipo, t.reopenCount) : ''}${t.q === 'hist' ? slaTag(t.slaTag) : ''}</div></div>
+      ${closeBtn()}</div>
+    ${tkAlerts(t)}
+    <section class="tk-time ${t.q !== 'hist' && isLate(t) ? 'late' : ''}" id="m-time" aria-label="Tiempo y SLA">${tkTimeHtml(t)}</section>
+    <dl class="tk-dl">
+      <div><dt>Especialista asignado</dt><dd>${person(owner, 'file', t.q === 'hist' ? '—' : 'Sin asignar')}</dd></div>
+      <div><dt>Asignación</dt><dd>${t.origen ? `<span class="tk-person">${icon(t.origen === 'API' ? 'bot' : 'hand', 15)}${t.origen === 'API' ? 'Por API' : 'Manual'}</span>` : '<span class="tk-none">Pendiente</span>'}</dd></div>
+    </dl>
+    <div class="tk-cols">${sec('Reaperturas', t.reopenCount || 0, reopenList(t), 'Sin reaperturas')}${sec('Llamadas', nCalls, `<ul class="tk-calls">${calls}</ul>`, 'Sin llamadas')}</div>
+    <div class="m-foot">${TV ? (back ? `<button class="btn-sec" onclick="openTvList('${back.q}','${back.tipo}')">${icon('chevron', 15, '', 'style="transform:scaleX(-1)"')}Volver a la lista</button>` : '') + '<button class="btn-pri" onclick="closeModal()">Cerrar</button>'
+      : `<button class="btn-sec" onclick="closeModal()">Cerrar</button>`}${TV || t.q === 'hist' ? '' : isUnassigned(t)
       ? `<button class="btn-pri" onclick="openAssign('${t.id}','assign')">${icon('user-plus', 17)}Asignar ticket</button>`
-      : `<button class="btn-pri" onclick="openAssign('${t.id}','reassign')">${icon('repeat', 17)}Reasignar</button>`}</div>`, 'sm');
+      : `<button class="btn-pri" onclick="openAssign('${t.id}','reassign')">${icon('repeat', 17)}Reasignar</button>`}</div>`, 'sm', true);
+  mTk = t.id; tvBack = back;
 }
 
 /* =========================================================
@@ -595,23 +787,7 @@ function openCallMetric(i) {
       <b style="font-size:36px;line-height:42px;font-variant-numeric:tabular-nums;color:${bad ? 'var(--text-error)' : 'var(--text-primary)'}">${r.v}</b>
       <span class="muted" style="display:inline-flex;align-items:center;gap:6px">${icon(bad ? 'alert' : 'check-circle', 15, bad ? 'var(--icon-error)' : 'var(--icon-success)')}${bad ? 'Fuera de la meta' : 'Dentro de la meta'} · ${goalTxt(r)}</span>
     </div>
-    <div class="m-sec"><span class="label">Qué mide</span><p>${r.d}</p></div>
-    <div class="pending-note">${icon('info', 18)}<span>Las metas son provisorias: se confirman con Onnet.</span></div>`, 'sm');
-}
-
-/* Tabla de llamadas ingresadas por VNO */
-function renderVno() {
-  const tg = VNO.reduce((a, v) => a + v.g, 0), tc = VNO.reduce((a, v) => a + v.c, 0);
-  $('#vno').innerHTML = `<table class="vno"><thead><tr><th>VNO</th><th>Gestión</th><th>Consulta</th><th>Total</th></tr></thead>
-    <tbody>${VNO.map(v => `<tr><td>${v.n}</td><td><button class="badge-n" onclick="openVno('${v.n}','Gestión')">${v.g}</button></td><td><button class="badge-n" onclick="openVno('${v.n}','Consulta')">${v.c}</button></td><td><button class="badge-n" onclick="openVno('${v.n}','Total')">${v.g + v.c}</button></td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>TOTAL</td><td>${tg}</td><td>${tc}</td><td>${tg + tc}</td></tr></tfoot></table>`;
-}
-function openVno(n, kind) {
-  const ids = ['17.672.439.132.352', '23.984.512.784.921', '09.345.672.198.445', '45.678.123.987.654', '12.345.678.901.234'];
-  const hours = ['09:15', '10:30', '11:05', '12:20', '13:45'];
-  const rows = ids.map((id, i) => { const tk = 'CS1284' + (6 + (i % 4)); return `<tr><td><b>${id}</b></td><td>${ddmm(new Date())} ${hours[i]}</td><td><button class="t-id" style="font-size:13px;font-weight:400" onclick="openTicket('${tk}')">${tk}</button></td><td style="text-align:right"><button class="btn-icon" title="Reasignar" aria-label="Reasignar ${tk}" onclick="openAssign('${tk}','reassign')">${icon('repeat', 15)}</button></td></tr>`; }).join('');
-  openModal(`<div class="m-head">${icon('phone', 24, 'var(--blue-support-500)')}<h3>${n} <small>· tickets de ${kind === 'Total' ? 'gestión y consulta' : kind.toLowerCase()}</small></h3>${closeBtn()}</div>
-    <div class="table-wrap"><table class="dtable"><thead><tr><th>ID llamada</th><th>Fecha y hora</th><th>N° de ticket</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`);
+    <p class="m-desc">${r.d}</p>`, 'sm');
 }
 
 /* =========================================================
@@ -620,9 +796,10 @@ function openVno(n, kind) {
 const closeBtn = () => `<button class="m-close" onclick="closeModal()" aria-label="Cerrar">${icon('x', 15)}</button>`;
 let lastFocus = null;
 const modalOpen = () => $('#overlay').classList.contains('open');
-function openModal(html, size = '') {
-  if (TV) return;   // la pantalla de pared no se opera: sin modales
+function openModal(html, size = '', tvOk = false) {
+  if (TV && !tvOk) return;   // la pantalla de pared no se opera: en TV solo se abre el detalle de tickets (solo lectura)
   if (!modalOpen()) lastFocus = document.activeElement;
+  mTk = null; mTv = null;
   const m = $('#modal'); m.className = 'modal ' + size; m.innerHTML = html; $('#overlay').classList.add('open');
   /* Nombre accesible del diálogo = su título; el fondo queda inerte mientras está abierto */
   const h = m.querySelector('h3, .as-title'); if (h) { h.id = 'm-title'; m.setAttribute('aria-labelledby', 'm-title'); }
@@ -630,7 +807,9 @@ function openModal(html, size = '') {
   if (!m.contains(document.activeElement)) m.querySelector('.m-close')?.focus();
 }
 function closeModal() {
-  $('#overlay').classList.remove('open'); $('.shell').inert = false;
+  $('#overlay').classList.remove('open'); $('.shell').inert = false; mTv = null; tvBack = null;
+  /* En TV las tarjetas se redibujan cada segundo: se vuelve a la misma por su data-tv */
+  if (lastFocus?.dataset?.tv && !document.contains(lastFocus)) lastFocus = document.querySelector(`[data-tv="${lastFocus.dataset.tv}"]`);
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
 document.addEventListener('keydown', e => {
@@ -656,13 +835,14 @@ function renderDemo() {
   $('#demo').innerHTML = `<h5>Pasos de la automatización</h5>
     ${state.steps.map(s => `<label><input type="checkbox" ${s.up ? '' : 'checked'} onchange="toggleStep('${s.id}',this.checked)">Caída: ${s.name}</label>`).join('')}
     <h5>Entrada de llamadas</h5>
-    <label><input type="radio" name="rt" ${state.routing === 'smart' ? 'checked' : ''} onchange="state.routing='smart';renderAll()">Smart routing</label>
-    <label><input type="radio" name="rt" ${state.routing === 'general' ? 'checked' : ''} onchange="state.routing='general';renderAll()">Cola general</label>
+    <label><input type="radio" name="rt" ${state.routing === 'smart' ? 'checked' : ''} onchange="state.routing='smart';state.routingSince=Date.now();renderAll()">Smart routing</label>
+    <label><input type="radio" name="rt" ${state.routing === 'general' ? 'checked' : ''} onchange="state.routing='general';state.routingSince=Date.now();renderAll()">Cola general</label>
     <h5>Operación</h5>
-    <label><input type="checkbox" ${state.manual ? 'checked' : ''} onchange="state.manual=this.checked;renderAll()">Modo manual activo</label>
+    <label><input type="checkbox" ${state.manual ? 'checked' : ''} onchange="Object.assign(state,{manual:this.checked,manualSince:this.checked?Date.now():null,manualBy:null,manualReason:null});renderAll()">Modo manual activo</label>
     ${state.links.map((l, i) => `<label><input type="checkbox" ${l.up ? '' : 'checked'} onchange="setUp(state.links[${i}],!this.checked)">Caída: enlace ${l.name} (${l.role.toLowerCase()})</label>`).join('')}
     <label><input type="checkbox" ${state.apps.list[2].up ? '' : 'checked'} onchange="setUp(state.apps.list[2],!this.checked)">Caída: ${state.apps.list[2].n}</label>
-    <label><input type="checkbox" ${!state.ivr ? 'checked' : ''} onchange="state.ivr=!this.checked;renderAll()">IVR caído</label>
+    <label><input type="checkbox" ${state.ivr.line800.up ? '' : 'checked'} onchange="setUp(state.ivr.line800,!this.checked)">Caída: línea 800</label>
+    <label><input type="checkbox" ${state.ivr.auto.up ? '' : 'checked'} onchange="setUp(state.ivr.auto,!this.checked)">IVR caído (llamadas por línea directa)</label>
     <label><input type="checkbox" ${state.callWaiting ? 'checked' : ''} onchange="state.callWaiting=this.checked;renderAll()">Llamada esperando en ticket</label>
     <h5>Tickets</h5>
     <label><input type="checkbox" ${TICKETS.some(t => t.q === 'out') ? '' : 'checked'} onchange="toggleOutSla(this.checked)">Sin llamadas fuera de SLA</label>
@@ -697,12 +877,131 @@ function toggleStep(id, down) { const s = state.steps.find(x => x.id === id); s.
    CICLO
    ========================================================= */
 /* Re-render completo conservando el foco del teclado en el mismo control */
+/* =========================================================
+   MODO TV (?tv=1) · basado en la maqueta de jefatura
+   Orden: estado del servicio, especialistas, llamadas de hoy y las dos bandejas. Sin cabecera ni leyenda.
+   No lista tickets: los cuenta por tipo y pinta cada tipo según su ticket más urgente.
+   Se redibuja cada segundo (es de solo lectura: no hay foco que cuidar).
+   ========================================================= */
+const TV_TIPOS = ['Nuevo', 'Devuelto', 'Reaperturado'];
+/* Tipos que no corren SLA una vez asignados (en la maqueta, Devuelto asignado = "Sin SLA"). Por confirmar con Onnet. */
+const TV_NO_SLA = { asg: ['Devuelto'] };
+/* Estado de un tipo = el de su ticket más urgente. Mismos cortes que el reloj de las tarjetas (timeColor). */
+const TV_LV = {
+  ok:    { l: 'En plazo',        i: 'check-circle' },
+  half:  { l: 'Mitad del SLA',   i: 'clock' },
+  soon:  { l: 'Pronto a vencer', i: 'alert' },
+  out:   { l: 'Fuera de SLA',    i: 'alert-c' },
+  nosla: { l: 'Sin SLA',         i: 'clock' },
+  none:  { l: 'Sin tickets',     i: 'check-circle' },
+};
+const LV_ORDER = ['ok', 'half', 'soon', 'out'];
+const slaLv = t => { const r = remaining(t) / (t.sla * MIN); return r < 0 ? 'out' : r < .25 ? 'soon' : r < .5 ? 'half' : 'ok'; };
+const TIPO_IC = { Nuevo: 'file', Devuelto: 'repeat', Reaperturado: 'rotate' };
+
+function tvTile(list, tipo, q) {
+  const l = list.filter(t => t.tipo === tipo), n = l.length;
+  const lv = !n ? 'none' : TV_NO_SLA[q]?.includes(tipo) ? 'nosla'
+    : l.map(slaLv).reduce((a, b) => LV_ORDER.indexOf(b) > LV_ORDER.indexOf(a) ? b : a, 'ok');
+  const calls = l.filter(t => callLive(t) || callWaitingOn(t)).length;
+  const x = TV_LV[lv];
+  return `<button class="tvt ${lv}" data-tv="${q}-${tipo}" onclick="openTvList('${q}','${tipo}')"
+      aria-label="${tipo}: ${n} ticket${n === 1 ? '' : 's'}, ${x.l.toLowerCase()}. Ver detalle">
+    <b class="tvt-n">${n}</b>
+    <div class="tvt-info"><span class="tvt-name">${icon(TIPO_IC[tipo], 26)}${tipo}</span><span class="tvt-st">${icon(x.i, 20)}${x.l}</span></div>
+    <span class="tvt-call ${calls ? 'on' : ''}">${icon('phone', 16)}${calls}</span>
+    <span class="tvt-more" aria-hidden="true">${icon('chevron', 16)}</span></button>`;
+}
+function tvQueue(title, ic, list, q, pill) {
+  const n = list.filter(t => TV_TIPOS.includes(t.tipo)).length;
+  return `<section class="card tvq"><div class="tvq-h"><h2>${icon(ic, 28, 'var(--icon-secondary)')}${title}<span class="count neutral">${n}</span></h2>${pill}</div>
+    <div class="tvq-tiles">${TV_TIPOS.map(tp => tvTile(list, tp, q)).join('')}</div></section>`;
+}
+/* Detalle de una tarjeta de la TV: qué tickets cuenta, del más urgente al menos. Solo lectura; cada fila abre el ticket. */
+const TV_Q = { wait: 'Tickets en espera de asignar', asg: 'Tickets asignados' };
+let mTv = null, tvBack = null;
+const tvList = (q, tipo) => TICKETS.filter(t => (q === 'wait' ? t.q === 'wait' : t.q === 'asg' || t.q === 'out') && t.tipo === tipo)
+  .sort((a, b) => remaining(a) - remaining(b));
+function tvTime(t, q, tipo) {
+  if (TV_NO_SLA[q]?.includes(tipo)) return { l: 'Transcurrido', v: mmss(elapsed(t)), c: 'var(--text-secondary)' };
+  const r = remaining(t);
+  return r < 0 ? { l: 'Fuera de SLA hace', v: mmss(-r), c: 'var(--text-error)' } : { l: 'Vence en', v: mmss(r), c: timeColor(t) };
+}
+function tvRows(q, tipo) {
+  const l = tvList(q, tipo);
+  if (!l.length) return `<div class="empty">${icon('inbox', 26)}<span>No hay tickets de este tipo ahora.</span></div>`;
+  return `<div class="dt-card"><table class="dt tvl"><thead><tr><th>Ticket</th><th>VNO</th>${q === 'asg' ? '<th>Especialista</th>' : ''}<th>Llamada</th><th class="num">Tiempo</th></tr></thead><tbody>${l.map(t => {
+    const x = tvTime(t, q, tipo), cw = callWaitingOn(t), live = callLive(t);
+    return `<tr onclick="tvOpen('${t.id}')">
+      <td><button class="t-id" data-tvr="${t.id}" onclick="event.stopPropagation();tvOpen('${t.id}')">${t.id}</button></td>
+      <td>${t.vno}</td>${q === 'asg' ? `<td>${ownerName(t) || '<span class="s-no">Sin asignar</span>'}</td>` : ''}
+      <td>${cw ? `<span class="tvl-call wait">${icon('phone-in', 14)}Esperando</span>` : live ? `<span class="tvl-call ${phoneCls(t)}">${icon('phone', 14)}En llamada</span>` : '<span class="s-no">—</span>'}</td>
+      <td class="num"><small>${x.l}</small><b data-tvt="${t.id}" style="color:${x.c}">${x.v}</b></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+function openTvList(q, tipo) {
+  const l = tvList(q, tipo);
+  openModal(`<div class="m-head tk-head">${icon(TIPO_IC[tipo], 26, 'var(--blue-support-500)')}
+      <div class="tk-title"><h3>${tipo} <span class="count neutral">${l.length}</span></h3><p class="tvl-sub">${TV_Q[q]}${TV_NO_SLA[q]?.includes(tipo) ? ' · sin SLA' : ' · del más urgente al menos urgente'}</p></div>
+      ${closeBtn()}</div>
+    <div id="tv-rows">${tvRows(q, tipo)}</div>
+    <div class="m-foot"><button class="btn-pri" onclick="closeModal()">Cerrar</button></div>`, 'sm', true);
+  mTv = { q, tipo, sig: l.map(t => t.id).join() };
+}
+function tvOpen(id) { tvBack = mTv; openTicket(id); }
+/* Con la lista abierta: los tiempos corren; si cambian los tickets, se redibuja sin perder el foco */
+function tvListTick() {
+  if (!mTv || !modalOpen()) return;
+  const { q, tipo } = mTv, l = tvList(q, tipo), sig = l.map(t => t.id).join();
+  if (sig !== mTv.sig) {
+    const f = document.activeElement?.dataset?.tvr;
+    $('#tv-rows').innerHTML = tvRows(q, tipo); mTv.sig = sig;
+    $('#modal .tk-title .count').textContent = l.length;
+    (f && document.querySelector(`[data-tvr="${f}"]`) || (f && $('#modal .m-close')))?.focus();
+    return;
+  }
+  l.forEach(t => { const el = document.querySelector(`[data-tvt="${t.id}"]`); if (!el) return; const x = tvTime(t, q, tipo); el.textContent = x.v; el.style.color = x.c; el.previousElementSibling.textContent = x.l; });
+}
+function renderTV() {
+  const stale = isStale();
+  const w = TICKETS.filter(t => t.q === 'wait'), a = TICKETS.filter(t => t.q === 'asg' || t.q === 'out');
+  const late = a.filter(isLate).length;
+  const cw = TICKETS.filter(callWaitingOn), cwMax = cw.length ? Math.max(...cw.map(t => Date.now() - t.callSince)) : 0;
+  const over = cwMax > CALL_WAIT_S * 1000;
+  const live = TICKETS.filter(t => (t.q === 'wait' || t.q === 'asg' || t.q === 'out') && callLive(t)).length;
+  const ns = RATES.find(r => r.l === 'Nivel de servicio'), nsBad = rateBad(ns);
+  const cnt = k => SPECS.filter(x => x.st === k).length;
+  /* Métrica de las franjas: ícono + número grande + nombre */
+  const m = (ic, n, l, cls = '', color = 'var(--icon-secondary)', extra = '') =>
+    `<div class="tvm ${cls}"><b>${icon(ic, 30, color)}${n}${extra}</b><span>${l}</span></div>`;
+  const f = document.activeElement?.dataset?.tv;
+  $('#tv').innerHTML = `
+    <section class="card status">${statusHtml()}${stale ? `<span class="tv-pill err">${icon('alert-c', 18)}Sin datos desde las ${timeStr(new Date(state.lastUpdate))}</span>` : ''}</section>
+    <section class="card tvrow tvspecs"><h2>${icon('users', 28, 'var(--icon-secondary)')}Especialistas</h2>
+      ${m('user-circle', SPECS.length, 'En total')}
+      ${peopleDots()}
+      ${Object.entries(SPEC_STATES).map(([k, x]) => m(x.i, cnt(k), x.l, cnt(k) ? '' : 'zero', x.c)).join('')}</section>
+    <section class="card tvrow tvcalls"><h2>${icon('phone', 28, 'var(--icon-secondary)')}Llamadas · hoy</h2>
+      ${m('headset', live, 'En atención ahora')}
+      ${m('phone-in', cw.length, 'En espera', over ? 'warn' : '', over ? 'var(--warning-700)' : 'var(--icon-secondary)',
+        over ? `<small>${icon('alert', 18)}Sobre ${CALL_WAIT_S} s</small>` : '')}
+      ${m('check-circle', CALLS.atendidas, 'Atendidas')}
+      ${m('phone-missed', CALLS.abandonadas, 'Abandonadas')}
+      ${m('chart', ns.v.replace('%', ' %'), `Nivel de servicio (≤ ${CALL_WAIT_S} s)`, '', 'var(--icon-secondary)',
+        `<span class="tv-pill ${nsBad ? 'err' : 'ok'}">${icon(nsBad ? 'alert-c' : 'check-circle', 16)}${goalTxt(ns).replace('%', ' %')}</span>`)}</section>
+    ${tvQueue('Tickets en espera de asignar', 'timer', w, 'wait', cw.length
+      ? `<span class="tv-pill warn">${icon('phone-in', 18)}${cw.length} llamada${cw.length > 1 ? 's' : ''} esperando</span>` : `<span class="tv-pill ok">${icon('check-circle', 18)}Sin llamadas en espera</span>`)}
+    ${tvQueue('Tickets asignados', 'user', a, 'asg', `<span class="tv-pill ${late ? 'err' : 'ok'}">${icon(late ? 'alert-c' : 'check-circle', 18)}${late} fuera de SLA</span>`)}`;
+  if (f) document.querySelector(`[data-tv="${f}"]`)?.focus({ preventScroll: true });
+  tvListTick();
+}
+
 function renderAll() {
+  if (TV) renderTV();
   const a = document.activeElement;
   const key = a && (a.getAttribute('onclick') || a.getAttribute('onchange'));
   const box = key && a.closest('[id]')?.id;
-  renderBanners(); renderStatus(); renderKpis(); renderTickets(); renderSpecs(); renderCalls(); renderVno(); renderDemo();
-  fitLists();
+  renderBanners(); renderStatus(); renderKpis(); renderTickets(); renderSpecs(); renderCalls(); renderDemo();
   if (box && !document.contains(a)) {
     const c = document.getElementById(box);
     const same = c && [c, ...c.querySelectorAll('[onclick],[onchange]')].find(e => (e.getAttribute('onclick') || e.getAttribute('onchange')) === key);
@@ -714,7 +1013,9 @@ function renderAll() {
 let outSig = '';
 function tick() {
   /* Un asignado que vence pasa solo a "fuera de SLA" */
-  if (TICKETS.filter(isLate).map(t => t.id).join() !== outSig) { renderAll(); return; }
+  if (TICKETS.filter(isLate).map(t => t.id).join() !== outSig) { renderAll(); if (mTk && modalOpen()) openTicket(mTk); return; }
+  /* Detalle abierto: su reloj, barra y "vence" siguen corriendo */
+  if (mTk && modalOpen()) { const t = byId(mTk); if (t?.start) $('#m-time').innerHTML = tkTimeHtml(t); }
   TICKETS.forEach(t => {
     if (!t.start) return;
     const el = document.querySelector(`[data-el="${t.id}"]`); if (el) { el.textContent = mmss(elapsed(t)); if (isUnassigned(t)) el.style.color = timeColor(t); }
@@ -723,14 +1024,14 @@ function tick() {
     const b = document.querySelector(`[data-bar="${t.id}"]`); if (b) { b.style.width = barPct(t) + '%'; if (t.q === 'asg' || isUnassigned(t)) b.style.background = timeColor(t); }
     document.querySelectorAll(`[data-cw="${t.id}"]`).forEach(cw => { cw.textContent = mmss(Date.now() - t.callSince); });
   });
+  if (TV) renderTV();
   // Verificación de salud simulada cada 15 s (no re-dibuja: así no se pierde el foco)
   if (Date.now() - state.lastCheck > 15000) state.lastCheck = Date.now();
   // Llegada de datos simulada cada 5 s; si se corta, a los 30 s se avisa y las luces pasan a gris
   if (!state.feedDown && Date.now() - state.lastUpdate >= 5000) state.lastUpdate = Date.now();
-  if (isStale() !== document.body.classList.contains('stale')) { document.body.classList.toggle('stale', isStale()); renderBanners(); fitLists(); }
+  if (isStale() !== document.body.classList.contains('stale')) { document.body.classList.toggle('stale', isStale()); renderBanners(); }
 }
 
 /* El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo.
    Los de ejemplo se pueden traer de vuelta desde Simular estados. */
-toggleOutSla(true); setInterval(tick, 1000);
-if (TV) { addEventListener('resize', fitLists); document.fonts?.ready.then(fitLists); }
+initHistFilters(); toggleOutSla(true); setInterval(tick, 1000);

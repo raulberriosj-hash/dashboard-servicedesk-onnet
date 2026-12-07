@@ -33,7 +33,15 @@ Desde 1200 × 720 px, la pantalla principal calza completa en el alto de la vent
    - Tickets asignados.
    - Especialistas y métricas de llamadas.
 
-Cada columna se desplaza por dentro. Historial y llamadas por VNO quedan bajo el pliegue. Bajo 1200 px las columnas se apilan.
+Cada columna se desplaza por dentro. El historial queda bajo el pliegue.
+
+**Ancho mínimo de las bandejas:** una tarjeta de ticket necesita unos 450 px para leerse. Las tres columnas se usan solo si el área del dashboard mide 1400 px o más, por ejemplo en 1920 × 1080. Si es más angosta, por ejemplo en un monitor de 1440 que usan los TL:
+- Especialistas y métricas de llamadas suben a una fila arriba, una al lado de la otra.
+- Las dos bandejas quedan debajo, más anchas (unos 590 px).
+- Entre 1200 y 1559 px de ancho la pantalla mide al menos 980 px de alto, para que cada bandeja muestre unos 2 tickets completos. En una pantalla de 900 px de alto, la página se desplaza un poco.
+- Bajo 900 px de ancho del área, todo queda en una columna.
+
+Se calcula sobre el ancho real del área (container query en `.screen`), así que también responde al menú lateral abierto.
 
 **Tono:** en estado normal casi todo es neutro. Los indicadores tienen un ícono de color propio para reconocerlos de un vistazo, pero el número queda neutro. El color aparece solo cuando algo pide acción:
 - **Rojo:** un ticket fuera de SLA, o una falla.
@@ -51,22 +59,31 @@ La luz verde late lento. Solo la roja parpadea rápido.
 
 Para el TV de 50" del ServiceDesk se abre la misma página con `?tv=1` (http://localhost:8765/?tv=1, o el botón **Modo TV** de la cabecera o del menú lateral). Está pensado para 1920 × 1080 visto a 2–3 m. En un TV 4K, el navegador del TV va con zoom al 200%.
 
-Es una pantalla que no se manipula: muestra solo el trabajo del momento.
-- **Se quita:**
-  - título, menú, entrada de llamadas, modo manual y botones;
-  - modales;
-  - estado de especialistas y métricas de llamadas;
-  - historial y tabla VNO.
-- **Arriba:** estado del servicio y cuatro indicadores del trabajo del especialista, en orden de urgencia: *Fuera de SLA*, *En espera de asignar*, *Pendientes cambio de estado* y *Tickets asignados*. En TV, *Tickets asignados* cuenta los abiertos ahora, lo mismo que la bandeja. No se muestran los indicadores de desempeño ni de la automatización (tiempo promedio, dentro de SLA, resueltos, ingresados, cerrados, escalados).
-- **Bandejas a todo lo ancho, letra grande:** ID de 36 px, tiempo de 56 px, texto secundario de 20–22 px.
-- **Cada ticket muestra su estado junto al ID:**
-  - *En espera*: ámbar.
-  - *En curso*: neutro.
-  - *Asignado*: neutro.
-  - *Fuera de SLA*: rojo; reemplaza a los demás.
-  - Avisos adicionales: *Llamando* con su contador y *Pend. cambio de estado*.
-  - Debajo: especialista · VNO · tipo. Al lado: tiempo grande y barra de SLA.
-- **"+N tickets más":** cuando una bandeja no cabe, se muestran solo las filas completas y el resto se resume, indicando cuántos de esos están fuera de SLA. Como las bandejas van ordenadas por urgencia, lo oculto es lo menos urgente.
+Es una pantalla de solo lectura y sigue la maqueta que envió jefatura: no lista tickets uno por uno, los **cuenta**. La arma `renderTV()` en `app.js` y se redibuja cada segundo.
+
+De arriba hacia abajo, sin título, hora ni leyenda:
+1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss".
+2. **Especialistas:** el total, un punto por persona con el color de su estado, y cuántos hay disponibles, no disponibles, ocupados y desconectados. Cada uno lleva su ícono.
+3. **Llamadas · hoy**, cada una con su ícono:
+   - *En atención ahora*, *Atendidas* y *Abandonadas*.
+   - *En espera*: cuántas llamadas esperan. Si alguna lleva más de 20 s (`CALL_WAIT_S` en `data.js`), se pinta ámbar con el aviso "Sobre 20 s".
+   - *Nivel de servicio* con su meta (≥ 90 %, atendidas antes de 20 s).
+4. **Tickets en espera de asignar** y **Tickets asignados**:
+   - Cada bandeja lleva su total y tres indicadores, uno por tipo: *Nuevo*, *Devuelto* y *Reaperturado*, cada uno con su ícono.
+   - Cada indicador muestra la cantidad grande, su estado de SLA y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
+   - El estado de cada tipo es el de su ticket más urgente, con los mismos cortes que el reloj de las tarjetas:
+     - *En plazo*: verde.
+     - *Mitad del SLA*: ámbar, quedan menos del 50%.
+     - *Pronto a vencer*: rojo, quedan menos del 25%.
+     - *Fuera de SLA*: rojo.
+     - *Sin SLA*: azul. En la maqueta aplica a los Devueltos ya asignados (`TV_NO_SLA`, por confirmar).
+     - *Sin tickets*: gris.
+   - Avisos en la cabecera de cada bandeja: "N llamadas esperando" / "Sin llamadas en espera" y "N fuera de SLA".
+   - **Detalle (si se necesita):** al hacer clic en un indicador se abre la lista de los tickets que cuenta, del más urgente al menos urgente, con su VNO, especialista (en asignados), llamada y tiempo (vence en / fuera de SLA hace / transcurrido si no tiene SLA). Cada fila abre el detalle del ticket, con *Volver a la lista*. En TV no se puede asignar ni reasignar, y el resto de los modales (estado del servicio, especialistas) sigue desactivado.
+
+Por confirmar:
+- El tipo *Consulta* no está en la maqueta, así que no aparece en TV.
+- Si los Devueltos asignados de verdad no corren SLA.
 
 **Datos atrasados (escritorio y TV):** `state.lastUpdate` en `data.js` es la hora de la última respuesta de la API. Si pasan 30 s sin datos (`STALE_MS` en `app.js`):
 - Aparece el aviso rojo "Sin datos desde las hh:mm:ss".
@@ -76,7 +93,7 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 
 ## Reglas de negocio que muestra la interfaz
 
-- **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* (caído = se opera por MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado, como contexto: entrada de llamadas (Smart routing / Cola general) y modo manual.
+- **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* con dos alcances: la línea 800 (si cae, rojo: no entran llamadas) y el ingreso de llamadas (si el IVR cae, amarillo *Por línea directa*: las llamadas no pasan por el automatismo y se atienden en MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado: entrada de llamadas (Smart routing / Cola general) y modo manual, que se cambian desde su modal.
 - **Detalle de cada ítem:** al hacer clic en un ítem del estado del servicio se abre su modal. La cabecera lleva el estado y un resumen, por ejemplo "1 de 2 operativos".
   - **Automatización:** muestra el flujo como cajas conectadas en orden, una por paso, con su responsable (Onnet / Inelcom) y su estado. La caja del paso caído se pone roja y la conexión que sale de ella queda cortada. Si el flujo es más ancho que el modal, se desplaza de lado.
   - **Enlaces:** tabla con Movistar y GTD siempre a la vista: estado, latencia, desde cuándo y última verificación (`latency` y `since` en `data.js`).
@@ -86,8 +103,37 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 - **Fuera de SLA:** no hay una bandeja aparte. El ticket que pasa su SLA (`isLate`) se queda en su bandeja, en espera o asignados. Su tarjeta se pone roja y lleva la etiqueta "Fuera de SLA". La cabecera de la bandeja muestra cuántos hay, y el indicador *Fuera de SLA* los suma.
 - **Orden por urgencia:** en espera, primero el que tiene una llamada esperando y luego el que lleva más tiempo; asignados, el que vence antes arriba, así que los fuera de SLA quedan primero.
 - **Reaperturado:** se usa una sola palabra, la del tipo que entrega Onnet. La etiqueta suma cuántas veces se reaperturó ("Reaperturado ×2"). El reloj visible vuelve a cero; la fecha de ingreso original se ve en el pie de la tarjeta ("Reaperturado 10:41 · Original 06/12 09:00") y en el detalle del ticket.
+- **Reaperturas reiteradas:** desde 3 reaperturas (`REOPEN_ALERT` en `app.js`) la tarjeta lleva el aviso "Reaperturado N veces · revisar el caso"; en TV, la etiqueta *Reaperturado ×N*.
+- **Reaperturas:** el detalle lista *Reapertura 1*, *Reapertura 2*… con la hora y quién tomó el ticket en cada una (la última marcada *Actual*), y al pie el ingreso original con su especialista (`occasions` en `data.js`). No es una línea de tiempo. La misma lista aparece al pasar el mouse por "Reaperturado hh:mm · Original…" en la tarjeta. Es independiente del historial de llamadas, porque un ticket puede tener varias llamadas sin reaperturarse.
+- **Historial:** tabla clásica a todo el ancho, pensada para más de 100 tickets al día (el prototipo genera 138 en `data.js`, igual al KPI "Tickets cerrados").
+  - Columnas: Ticket, Especialista, VNO, Tipo, Asignación, Duración, Cambio de estado, SLA y Cierre.
+  - Se ordena por Ticket, Especialista, Duración o Cierre (por defecto, el cierre más reciente primero). Un segundo clic invierte el orden.
+  - Se pagina de a 20 tickets (`HIST_PAGE` en `app.js`): anterior / siguiente, primera, última y las vecinas de la actual. El pie dice "Mostrando 1–20 de 138".
+  - Cada fila abre el detalle del ticket.
+  - Se busca por n° de ticket, especialista o VNO.
+  - Se filtra por SLA (dentro / fuera), asignación (por API / manual) y VNO. Cambiar un filtro vuelve a la página 1.
+  - Mientras hay filtros, el contador muestra "28 de 138" y aparece *Limpiar*.
+- **Detalle de ticket** (clic en el n° de ticket o en una fila del historial):
+  - Cabecera: n° de ticket, VNO, estado (En espera / En curso / Asignado / Fuera de SLA / Cerrado) y tipo.
+  - Avisos, solo si aplican: llamada esperando (con número y tiempo), fuera de SLA desde hh:mm, reaperturado 3+ veces, pendiente de cambio de estado.
+  - Tiempo contra el SLA, en vivo: el mismo reloj de la tarjeta (restante, sin asignar, en curso o transcurrido), barra de SLA, hora de ingreso o reapertura y hora en que vence o venció. En el historial: duración total, cierre y cambio de estado.
+  - Especialista asignado y asignación (por API / manual).
+  - Dos secciones que aparecen siempre, con su contador: *Reaperturas* ("Sin reaperturas" si no tiene) y *Llamadas* ("Sin llamadas" si no tiene). En llamadas, el teléfono verde marca quién la atiende ahora; las anteriores van en gris. En el prototipo las anteriores son de ejemplo y coinciden con el tooltip del teléfono.
+- **Teléfono de la tarjeta:** verde con una llamada en curso, gris si ya terminó y rojo solo cuando el ticket está fuera de SLA (`phoneCls` en `app.js`).
+- **Detalle de una tasa de llamadas:** valor, si está dentro o fuera de la meta y qué mide, en una línea.
 - **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación exige elegir un motivo, y el aviso de confirmación permite deshacer durante 8 s.
-- **Fuera de alcance por ahora:** activar el modo manual y cambiar la vía de entrada de llamadas. El dashboard solo informa esos estados.
+- **Entrada de llamadas** (clic en el selector de la cabecera):
+  - Se elige la vía (*Smart routing* / *Cola general*). La activa lleva la etiqueta *Activa*.
+  - Al elegir la otra aparece qué va a pasar ("Las llamadas nuevas entrarán a una sola cola…; las llamadas en curso no se cortan") y un motivo obligatorio (`ROUTE_REASONS` en `app.js`).
+  - El botón dice exactamente lo que hace ("Cambiar a Cola general"). El aviso de confirmación permite deshacer durante 8 s.
+- **Modo manual** (clic en el chip de la cabecera, o desde los avisos):
+  - Muestra si la asignación es automática o manual, quién la activó y por qué, y cuántos tickets hay en espera.
+  - **Activar:** explica que se detiene la asignación automática y pide un motivo (`MANUAL_REASONS`). El botón es ámbar, igual que el aviso de modo manual.
+  - **Desactivar:** explica que la automatización vuelve a asignar los nuevos y que los asignados a mano se mantienen. No pide motivo.
+  - Si la automatización está interrumpida, lo recomienda al activar y advierte al desactivar.
+  - El aviso rojo de *Automatización interrumpida* trae el botón *Activar modo manual*, y el aviso de modo manual trae *Ver o desactivar*.
+- **Cambios de hoy:** los dos modales listan cada cambio con hora, quién lo hizo y el motivo (`state.opLog` en `data.js`; los de esta sesión aparecen como "Tú").
+- **Pendiente con Onnet / Elvis:** que la API permita hacer estos cambios y quién tiene permiso para hacerlos. En el prototipo solo cambian el estado en pantalla.
 
 ## Pendiente
 
@@ -98,4 +144,4 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 
 ## Solo prototipo
 
-El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, caída de la Aplicación #3, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo, y los fuera de SLA de ejemplo se traen desmarcando *Sin llamadas fuera de SLA*. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
+El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, línea 800, IVR caído, enlaces Movistar/GTD, caída de la Aplicación #3, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo, y los fuera de SLA de ejemplo se traen desmarcando *Sin llamadas fuera de SLA*. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.

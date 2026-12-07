@@ -6,14 +6,33 @@
    ========================================================= */
 const MIN = 60000;
 const NOW0 = Date.now();
+/* Hora de hoy (para datos de ejemplo) */
+const hoyA = (h, m) => { const d = new Date(NOW0); d.setHours(h, m, 0, 0); return d.getTime(); };
 const SLA_MIN = 10;
 
 /* Estado operativo general */
 const state = {
   routing: 'smart',      // 'smart' | 'general'  (entrada de llamadas)
+  routingSince: hoyA(8, 0),
   manual: false,         // modo manual activo
-  ivr: true,             // IVR operativo (false = se opera por MicroSIP)
-  ivrResp: 'Onnet',      // responsable si el IVR cae (por confirmar)
+  manualSince: null, manualBy: null, manualReason: null,
+  /* Cambios de hoy en la entrada de llamadas y el modo manual (quién, cuándo y por qué).
+     who = 'Tú' para los cambios hechos desde esta sesión */
+  opLog: {
+    routing: [{ at: hoyA(8, 0), to: 'smart', who: 'Sistema', reason: 'Inicio de jornada' }],
+    manual: [
+      { at: hoyA(7, 52), to: true, who: 'Supervisor de turno', reason: 'Prueba' },
+      { at: hoyA(8, 4), to: false, who: 'Supervisor de turno' },
+    ],
+  },
+  /* IVR, con dos alcances:
+     line800 = la línea 800 recibe llamadas
+     auto    = las llamadas entran por el automatismo (IVR); si cae, entran por línea directa (MicroSIP)
+     resp = a quién corresponde la falla (por confirmar) · since = desde cuándo está en su estado actual */
+  ivr: {
+    line800: { up: true, resp: 'Onnet', since: NOW0 - 26 * 60 * MIN },
+    auto:    { up: true, resp: 'Onnet', since: NOW0 - 26 * 60 * MIN },
+  },
   /* Enlaces con la central: Movistar es el principal y GTD el respaldo.
      resp = a quién corresponde gestionar la falla (por confirmar) · latency = ms del último chequeo
      since = desde cuándo está en su estado actual */
@@ -88,47 +107,72 @@ const SPECS = [
 
 const yest  = new Date(NOW0 - 24 * 60 * MIN); yest.setHours(15, 20, 0, 0);
 const yest2 = new Date(NOW0 - 24 * 60 * MIN); yest2.setHours(9, 42, 0, 0);
+const HORA = 60 * MIN;
 
 /* Modelo de ticket
    q           → cola: wait (en espera) | asg (asignado) | out (fuera de SLA) | hist (historial)
    st          → estado en la cola de espera: espera | curso
    start       → base del tiempo VISIBLE (se reinicia al reaperturar)
    originalAt  → fecha de ingreso original (se guarda, no se muestra como reloj)
-   reopenCount → n° de reaperturas
+   reopenCount → n° de reaperturas (3 o más: se muestra un aviso en el ticket)
+   occasions   → ocasiones ANTERIORES a la actual (ingreso original y reaperturas previas),
+                 con la hora y los especialistas que tomaron el ticket en cada una
    call        → none | waiting | active | alert | ended
    esp         → especialistas: m = 'call' (en llamada) | 'ticket' (dueño del ticket)
-   origen      → API | manual                                             */
+   origen      → API | manual
+   Historial:  curso = duración (texto) · dur = duración en segundos · change = tiempo hasta el cambio de estado
+               closedAt = hora de cierre                                  */
 let TICKETS = [
   // En espera de asignar
   { id: 'CS12850', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 7.5 * MIN, sla: SLA_MIN, call: 'waiting', callSince: NOW0 - 42000, caller: '+56 9 8123 4471' },
-  { id: 'CS12851', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Reaperturado', start: NOW0 - 1.5 * MIN, sla: SLA_MIN, call: 'none', originalAt: yest.getTime(), reopenCount: 1 },
+  { id: 'CS12851', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Reaperturado', start: NOW0 - 1.5 * MIN, sla: SLA_MIN, call: 'none', originalAt: yest.getTime(), reopenCount: 1,
+    occasions: [{ at: yest.getTime(), esp: ['Santiago Torres'] }] },
   { id: 'CS12852', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Devuelto', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Juan Ruiz', m: 'call' }], origen: 'API' },
   { id: 'CS12853', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Consulta', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'ended', esp: [{ n: 'Felipe Ríos', m: 'call' }], origen: 'API' },
   // Asignados
   { id: 'CS12846', q: 'asg', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 4.1 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Camila Ruiz', m: 'ticket' }], origen: 'API', pendingChange: true },
   { id: 'CS12847', q: 'asg', vno: 'Telefónica', tipo: 'Consulta', start: NOW0 - 6.2 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Andrés Gómez', m: 'ticket' }], origen: 'manual' },
-  { id: 'CS12848', q: 'asg', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 8.1 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest2.getTime(), reopenCount: 2 },
+  { id: 'CS12848', q: 'asg', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 8.1 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest2.getTime(), reopenCount: 3,
+    occasions: [{ at: yest2.getTime(), esp: ['Felipe Ríos'] }, { at: yest2.getTime() + 4.5 * HORA, esp: ['Diego Sánchez', 'Felipe Ríos'] }, { at: NOW0 - 2.2 * HORA, esp: ['Andrés Gómez'] }] },
   { id: 'CS12849', q: 'asg', vno: 'Vtr', tipo: 'Consulta', start: NOW0 - 5.4 * MIN, sla: SLA_MIN, call: 'ended', esp: [{ n: 'Valentina Pérez', m: 'ticket' }], origen: 'API' },
   // Fuera de SLA
-  { id: 'CS12841', q: 'out', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 28.7 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest.getTime(), reopenCount: 1 },
+  { id: 'CS12841', q: 'out', vno: 'Entel', tipo: 'Reaperturado', start: NOW0 - 28.7 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API', originalAt: yest.getTime(), reopenCount: 1,
+    occasions: [{ at: yest.getTime(), esp: ['Valentina Pérez'] }] },
   { id: 'CS12842', q: 'out', vno: 'Entel', tipo: 'Nuevo', start: NOW0 - 28.7 * MIN, sla: SLA_MIN, call: 'alert', esp: [{ n: 'Lucía Martínez', m: 'call' }, { n: 'Lucía Martínez', m: 'ticket' }], origen: 'API' },
   // Historial
-  { id: 'CS12838', q: 'hist', vno: 'Entel', slaTag: 'in', curso: '9:53', change: '5 min 12 seg', esp: [{ n: 'Santiago Torres', m: 'ticket' }], origen: 'API', call: 'ended' },
-  { id: 'CS12839', q: 'hist', vno: 'Telefónica', slaTag: 'out', curso: '12:53', change: '4 min 43 seg', esp: [{ n: 'Diego Sánchez', m: 'ticket' }], origen: 'manual', call: 'ended' },
-  { id: 'CS12840', q: 'hist', vno: 'Entel', slaTag: 'in', curso: '8:12', change: '7 min 01 seg', esp: [{ n: 'Cristóbal Pinto', m: 'ticket' }], origen: 'manual', call: 'none' },
+  { id: 'CS12838', q: 'hist', vno: 'Entel', tipo: 'Nuevo', slaTag: 'in', curso: '9:53', dur: 593, change: '5 min 12 seg', esp: [{ n: 'Santiago Torres', m: 'ticket' }], origen: 'API', call: 'ended', closedAt: NOW0 - 12 * MIN },
+  { id: 'CS12839', q: 'hist', vno: 'Telefónica', tipo: 'Nuevo', slaTag: 'out', curso: '12:53', dur: 773, change: '4 min 43 seg', esp: [{ n: 'Diego Sánchez', m: 'ticket' }], origen: 'manual', call: 'ended', closedAt: NOW0 - 9 * MIN },
+  { id: 'CS12840', q: 'hist', vno: 'Entel', tipo: 'Consulta', slaTag: 'in', curso: '8:12', dur: 492, change: '7 min 01 seg', esp: [{ n: 'Cristóbal Pinto', m: 'ticket' }], origen: 'manual', call: 'none', closedAt: NOW0 - 5 * MIN },
+  { id: 'CS12835', q: 'hist', vno: 'Vtr', tipo: 'Consulta', slaTag: 'in', curso: '6:40', dur: 400, change: '3 min 20 seg', esp: [{ n: 'Camila Ruiz', m: 'ticket' }], origen: 'API', call: 'ended', closedAt: NOW0 - 19 * MIN },
+  { id: 'CS12836', q: 'hist', vno: 'Vtr', tipo: 'Nuevo', slaTag: 'out', curso: '14:05', dur: 845, change: '9 min 48 seg', esp: [{ n: 'Andrés Gómez', m: 'ticket' }], origen: 'API', call: 'ended', closedAt: NOW0 - 17 * MIN },
+  { id: 'CS12837', q: 'hist', vno: 'Telefónica', tipo: 'Devuelto', slaTag: 'in', curso: '7:31', dur: 451, change: '2 min 55 seg', esp: [{ n: 'Lucía Martínez', m: 'ticket' }], origen: 'manual', call: 'none', closedAt: NOW0 - 15 * MIN },
 ];
 
-/* Llamadas ingresadas mediante ticket, por VNO (gestión / consulta) */
-const VNO = [
-  { n: 'ClaroVTR', g: 15, c: 15 },
-  { n: 'TIGO', g: 1, c: 2 },
-];
+/* Historial de ejemplo: se completa hasta 138 tickets cerrados (lo mismo que el indicador "Tickets cerrados").
+   Datos generados con semilla fija para que siempre se vean iguales. */
+(function () {
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const dur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const vnos = ['Vtr', 'Entel', 'Telefónica'], tipos = ['Nuevo', 'Nuevo', 'Consulta', 'Devuelto', 'Reaperturado'];
+  const n0 = TICKETS.filter(t => t.q === 'hist').length;
+  for (let i = 0; i < 138 - n0; i++) {
+    const d = 180 + Math.floor(rnd() * 520), c = 60 + Math.floor(rnd() * 540);
+    TICKETS.push({ id: 'CS' + (12834 - i), q: 'hist', vno: pick(vnos), tipo: pick(tipos), slaTag: d > SLA_MIN * 60 ? 'out' : 'in',
+      curso: dur(d), dur: d, change: `${Math.floor(c / 60)} min ${String(c % 60).padStart(2, '0')} seg`,
+      esp: [{ n: pick(SPECS).name, m: 'ticket' }], origen: rnd() < .8 ? 'API' : 'manual', call: rnd() < .7 ? 'ended' : 'none',
+      closedAt: NOW0 - (21 + i * 3.5 + rnd() * 2) * MIN });
+  }
+})();
 
 /* Métricas de llamadas de hoy.
    min / max = umbral: el indicador se pinta en rojo solo si lo cruza (umbrales provisorios, por confirmar) */
 const CALLS = { atendidas: 20, abandonadas: 1 };
+/* Una llamada en espera pasa a rojo después de este tiempo (s). Es el mismo umbral del nivel de servicio. */
+const CALL_WAIT_S = 20;
 const RATES = [
-  { l: 'Nivel de servicio', i: 'headset',      c: 'var(--icon-secondary)', v: '98,6%', min: 80, d: 'Llamadas atendidas dentro del umbral de espera definido.' },
+  { l: 'Nivel de servicio', i: 'headset',      c: 'var(--icon-secondary)', v: '98,6%', min: 90, d: 'Llamadas atendidas antes de 20 s de espera.' },
   { l: 'Resolución',        i: 'check-circle', c: 'var(--icon-secondary)', v: '92,9%', min: 80, d: 'Llamadas resueltas en el primer contacto.' },
   { l: 'Atención',          i: 'clip',         c: 'var(--icon-secondary)', v: '95,9%', min: 90, d: 'Llamadas atendidas sobre el total ofrecido.' },
   { l: 'Abandono',          i: 'phone-missed', c: 'var(--icon-secondary)', v: '2%',    max: 5,  d: 'Llamadas en que el cliente cortó antes de ser atendido.' },

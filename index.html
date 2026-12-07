@@ -80,6 +80,8 @@
   </aside>
 
   <main class="app">
+    <!-- Solo en modo TV (?tv=1): pantalla de pared, la arma renderTV() en app.js -->
+    <div class="tvx" id="tv"></div>
     <!-- ================= PANTALLA PRINCIPAL =================
          Pensada para verse completa sin desplazarse (≥1200 × 720 px):
          estado y entrada de llamadas arriba, indicadores, y tres columnas
@@ -134,15 +136,13 @@
       </div>
     </div>
 
-    <!-- ================= HISTORIAL + VNO (bajo el pliegue) ================= -->
+    <!-- ================= HISTORIAL (bajo el pliegue) ================= -->
     <div class="grid">
       <section class="card">
         <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-history"/></svg>Historial de tickets ingresados <span class="count neutral" id="hist-count"></span></h2></div>
-        <div class="list" id="history"></div>
-      </section>
-      <section class="card">
-        <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-phone"/></svg>Llamadas ingresadas mediante ticket · hoy</h2></div>
-        <div class="table-wrap" id="vno"></div>
+        <!-- Búsqueda y filtros (los arma initHistFilters en app.js) -->
+        <div class="h-filters" id="hist-filters" role="search" aria-label="Filtrar historial"></div>
+        <div class="h-table" id="history"></div>
       </section>
     </div>
   </main>
