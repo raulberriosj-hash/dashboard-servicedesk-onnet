@@ -14,14 +14,22 @@ const state = {
   manual: false,         // modo manual activo
   ivr: true,             // IVR operativo (false = se opera por MicroSIP)
   ivrResp: 'Onnet',      // responsable si el IVR cae (por confirmar)
-  /* Aplicaciones que usan los especialistas. Qué se monitorea y quién responde: por definir */
   /* Enlaces con la central: Movistar es el principal y GTD el respaldo.
-     resp = a quién corresponde gestionar la falla (por confirmar) */
+     resp = a quién corresponde gestionar la falla (por confirmar) · latency = ms del último chequeo
+     since = desde cuándo está en su estado actual */
   links: [
-    { id: 'movistar', name: 'Movistar', role: 'Principal', resp: 'Inelcom', up: true },
-    { id: 'gtd',      name: 'GTD',      role: 'Respaldo',  resp: 'Inelcom', up: true },
+    { id: 'movistar', name: 'Movistar', role: 'Principal', resp: 'Inelcom', up: true, latency: 18, since: NOW0 - 26 * 60 * MIN },
+    { id: 'gtd',      name: 'GTD',      role: 'Respaldo',  resp: 'Inelcom', up: true, latency: 31, since: NOW0 - 3.4 * 60 * MIN },
   ],
-  apps: { up: true, resp: 'Inelcom', failed: 'Aplicación sin respuesta (detalle por definir)' },
+  /* Aplicaciones que usa la automatización. SON DE EJEMPLO ("Aplicación #N"):
+     cuáles son, qué se monitorea y quién responde está por definir. */
+  apps: { list: [
+    { n: 'Aplicación #1', resp: 'Inelcom', up: true },
+    { n: 'Aplicación #2', resp: 'Inelcom', up: true },
+    { n: 'Aplicación #3', resp: 'Inelcom', up: true },
+    { n: 'Aplicación #4', resp: 'Inelcom', up: true },
+    { n: 'Aplicación #5', resp: 'Inelcom', up: true },
+  ] },
   callWaiting: true,     // hay una llamada esperando en un ticket sin asignar
   lastCheck: Date.now(), // última verificación de salud
   lastUpdate: Date.now(), // última vez que llegaron datos de la API (si pasan 30 s sin datos, se avisa)

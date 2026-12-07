@@ -16,7 +16,9 @@ const pad = n => String(n).padStart(2, '0');
 const mmss = ms => { const neg = ms < 0; ms = Math.abs(ms); const s = Math.floor(ms / 1000); return (neg ? '-' : '') + Math.floor(s / 60) + ':' + pad(s % 60); };
 const hhmm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
 const ddmm = d => pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
-const timeStr = d => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const timeStr = d => hhmm(d) + ':' + pad(d.getSeconds());
+/* "Desde": solo la hora si es de hoy; si no, día/mes y hora */
+const sinceTxt = ts => { const d = new Date(ts); return (d.toDateString() === new Date().toDateString() ? '' : ddmm(d) + ' ') + hhmm(d); };
 const byId = id => TICKETS.find(t => t.id === id);
 
 const elapsed = t => Date.now() - t.start;
@@ -28,6 +30,7 @@ const isUnassigned = t => t.q === 'wait' && t.st === 'espera';
 const isOut = t => t.q === 'out' || (t.q === 'asg' && remaining(t) < 0);
 /* Cualquier ticket abierto que pasó su SLA (asignado o todavía en espera): su tarjeta se pinta roja en su propia bandeja */
 const isLate = t => isOut(t) || (isUnassigned(t) && remaining(t) < 0);
+const appsDown = () => state.apps.list.filter(a => !a.up);
 const callWaitingOn = t => t.call === 'waiting' && state.callWaiting;
 /* Hay una llamada esperando en algún ticket sin asignar */
 const callWaitingNow = () => state.callWaiting && TICKETS.some(t => t.call === 'waiting');
@@ -64,7 +67,7 @@ function renderBanners() {
   if (!lMain.up && !lBk.up) b.push(`<div class="banner red" role="alert">${icon('network', 22)}<span class="grow"><b>Enlaces caídos:</b> ${lMain.name} y ${lBk.name} sin conexión. No hay conectividad con la central.</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
   else if (!lMain.up) b.push(`<div class="banner amber" role="status">${icon('network', 22)}<span class="grow"><b>Enlace principal (${lMain.name}) caído:</b> operando por el respaldo (${lBk.name}).</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
   else if (!lBk.up) b.push(`<div class="banner amber" role="status">${icon('network', 22)}<span class="grow"><b>Enlace de respaldo (${lBk.name}) caído:</b> el servicio funciona por ${lMain.name}, sin respaldo.</span><button onclick="openIssue('links')">Ver qué hacer</button></div>`);
-  if (!state.apps.up) b.push(`<div class="banner red" role="alert">${icon('monitor', 22)}<span class="grow"><b>Falla en aplicaciones:</b> ${state.apps.failed}.</span><button onclick="openIssue('apps')">Ver qué hacer</button></div>`);
+  if (appsDown().length) b.push(`<div class="banner red" role="alert">${icon('monitor', 22)}<span class="grow"><b>Falla en aplicaciones:</b> ${appsDown().map(a => a.n).join(', ')} sin respuesta.</span><button onclick="openIssue('apps')">Ver qué hacer</button></div>`);
   /* Solo se reescriben si cambian: así los lectores de pantalla no re-anuncian cada alerta */
   const html = b.join('');
   if (html !== lastBanners) { $('#banners').innerHTML = html; lastBanners = html; }
@@ -89,8 +92,8 @@ function statusItems() {
     { k: 'ivr', name: 'IVR', icon: 'dialpad', ok: state.ivr, okTxt: 'Operativo', downTxt: 'Caído',
       sub: state.ivr ? 'Las llamadas pasan por el IVR' : 'Operando por MicroSIP', resp: [state.ivrResp] },
     { k: 'links', ...linksStatus() },
-    { k: 'apps', name: 'Aplicaciones', icon: 'monitor', ok: state.apps.up, okTxt: 'Operativas', downTxt: 'Con falla',
-      sub: state.apps.up ? 'Sin incidencias' : state.apps.failed, resp: [state.apps.resp] },
+    { k: 'apps', name: 'Aplicaciones', icon: 'monitor', ok: !appsDown().length, okTxt: 'Operativas', downTxt: 'Con falla',
+      resp: [...new Set(appsDown().map(a => a.resp))] },
   ].map(i => ({ level: i.ok ? 'ok' : 'down', stateTxt: i.ok ? i.okTxt : i.downTxt, ...i }));
 }
 
@@ -126,63 +129,91 @@ function renderStatus() {
     </div>`;
 }
 
-/* Modal de un ítem: responsable → qué falló → qué hacer */
+/* ---------- Modales del estado del servicio ----------
+   Cabecera: título + resumen. Cuerpo: el detalle de lo monitoreado (flujo, tabla o checklist)
+   y, si hay falla, responsable → qué falló. */
+const mHead = (title, sub) => `<div class="m-head"><div class="m-title"><h3>${title}</h3><span class="m-sub">${sub}</span></div>${closeBtn()}</div>`;
+const stCell = (up, okTxt, downTxt) => `<span class="stc ${up ? 'ok' : 'down'}">${icon(up ? 'check' : 'x', 16)}${up ? okTxt : downTxt}</span>`;
+
+/* Flujo de la automatización: una caja por paso, conectadas en orden.
+   La caja caída se pone roja y la conexión que sale de ella queda cortada. */
+function flowDiagram() {
+  return `<div class="flowd" role="list" aria-label="Pasos de la automatización, en orden">${state.steps.map((s, i) => {
+    const link = i ? `<span class="fl-link ${state.steps[i - 1].up ? '' : 'cut'}" aria-hidden="true"></span>` : '';
+    return link + `<div class="fl-step ${s.up ? '' : 'off'}" role="listitem" aria-label="Paso ${i + 1}: ${s.name}, ${s.up ? 'operativo' : 'caído'}">
+      <div class="fl-top"><span class="fl-n">${i + 1}</span>${icon(s.icon, 20, s.up ? 'var(--icon-secondary)' : 'var(--icon-error)')}</div>
+      <b>${s.name}</b>${respTag(s.resp)}
+      <span class="fl-st">${s.up ? icon('check', 14) + 'Operativo' : icon('x', 14) + 'Caído hace ' + mmss(Date.now() - s.downSince)}</span></div>`;
+  }).join('')}</div>`;
+}
+
+/* Enlaces: los dos siempre, con estado, latencia, desde cuándo y última verificación */
+function linksTable() {
+  return `<div class="dt-card"><table class="dt"><thead><tr><th>Enlace</th><th>Estado</th><th>Latencia</th><th>Desde</th><th>Última verificación</th></tr></thead>
+    <tbody>${state.links.map(l => `<tr class="${l.up ? '' : 'down'}">
+      <td><b>${l.name}</b><small>${l.role}</small></td>
+      <td>${stCell(l.up, 'Operativo', 'Caído')}</td>
+      <td>${l.up ? l.latency + ' ms' : '—'}</td>
+      <td>${sinceTxt(l.since)}</td>
+      <td>${timeStr(new Date(state.lastCheck))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* Aplicaciones: checklist, una fila por aplicación que usa la automatización */
+function appsTable() {
+  return `<div class="dt-card"><table class="dt"><thead><tr><th>Aplicación</th><th>Estado</th><th>Última verificación</th></tr></thead>
+    <tbody>${state.apps.list.map(a => `<tr class="${a.up ? '' : 'down'}">
+      <td><div class="ck-cell"><span class="ck ${a.up ? 'ok' : 'down'}" aria-hidden="true">${icon(a.up ? 'check' : 'x', 14)}</span><b>${a.n}</b></div></td>
+      <td>${stCell(a.up, 'Operativa', 'Sin respuesta')}</td>
+      <td>${timeStr(new Date(state.lastCheck))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 function openIssue(k) {
   const it = statusItems().find(i => i.k === k);
-  const tone = { ok: ['var(--success-600)', 'st-ok'], warn: ['var(--warning-600)', 'st-warn'], down: ['var(--error-600)', 'st-down'] }[it.level];
-  const head = `<div class="m-head">${icon(it.icon, 26, tone[0])}<h3>${it.name}</h3>
-    <span class="tag ${tone[1]}">${it.stateTxt}</span>${closeBtn()}</div>`;
-  const flow = k === 'auto' ? `<div class="m-sec"><span class="label">Flujo de la automatización</span>
-    <div class="flow">${state.steps.map(s => `<span class="${s.up ? '' : 'off'}" title="${s.name} · responsable ${s.resp}">${icon(s.up ? 'check' : 'x', 12)}${s.short}</span>`).join('')}</div></div>` : '';
+  const word = `<b class="lv-${it.level}">${it.stateTxt}</b>`;
+  const lastCheck = `<p class="muted">Última verificación ${timeStr(new Date(state.lastCheck))}</p>`;
+  let head, body, size = '', failed = '';
 
-  if (it.ok) {
-    openModal(head + `<div class="box green" style="width:100%"><b style="color:var(--text-success);font-size:18px">Operando normalmente</b><span class="muted">Última verificación ${timeStr(new Date(state.lastCheck))}</span></div>${flow}`, 'sm');
-    return;
-  }
-
-  const both = it.resp.length > 1;
-  const respMsg = both ? 'La falla involucra pasos de Onnet y de Inelcom: cada uno debe revisar su parte.'
-    : it.resp[0] === 'Onnet' ? 'La falla está del lado de Onnet: hay que escalarla a su equipo. Contacto de escalamiento por definir.'
-    : 'La falla está del lado de Inelcom: la resuelve el equipo interno. Contacto de escalamiento por definir.';
-
-  let failed;
   if (k === 'auto') {
+    const n = state.steps.length, up = state.steps.filter(s => s.up).length;
+    head = mHead('Flujo de la automatización', `${word} · ${up} de ${n} pasos operativos`);
+    body = flowDiagram();
     failed = state.steps.filter(s => !s.up).map(s => `<div class="fail">
       <div class="fail-top">${icon(s.icon, 18, 'var(--error-600)')}<b>${s.name}</b><span class="muted">· ${s.sub}</span><span style="margin-left:auto">${respTag(s.resp)}</span></div>
       <span class="muted">Caído desde las ${hhmm(new Date(s.downSince))} (hace ${mmss(Date.now() - s.downSince)}) · sistema: ${s.owner}</span>
       <code class="err">${SAMPLE_ERR[s.id]}</code></div>`).join('');
-  } else if (k === 'ivr') {
+  } else if (k === 'links') {
+    const n = state.links.length, up = state.links.filter(l => l.up).length;
+    head = mHead('Detalle de enlaces', `${word} · ${up} de ${n} operativos`);
+    const [main, bk] = state.links;
+    const note = it.level === 'down' ? 'Ambos enlaces están caídos: no hay conectividad con la central.'
+      : !main.up ? `El servicio sigue por el respaldo (${bk.name}), pero sin redundancia.`
+      : !bk.up ? `El servicio funciona por ${main.name}, pero no hay respaldo si falla.` : '';
+    body = linksTable() + (note ? `<p class="muted">${note}</p>` : '');
+  } else if (k === 'apps') {
+    const n = state.apps.list.length, up = n - appsDown().length;
+    head = mHead('Detalle de aplicaciones', `${word} · ${up} de ${n} operativas`);
+    body = appsTable() + `<div class="pending-note">${icon('info', 18)}<span>Aplicaciones de ejemplo: aún no se definen cuáles usa la automatización. Aquí se verá la lista real con su estado.</span></div>`;
+  } else {
+    size = 'sm';
+    head = mHead('IVR', `${word} · ${state.ivr ? 'las llamadas pasan por el IVR' : 'operando por MicroSIP'}`);
+    body = it.ok ? lastCheck : '';
     failed = `<div class="fail"><div class="fail-top">${icon('dialpad', 18, 'var(--error-600)')}<b>El IVR no responde</b></div>
       <span class="muted">Las llamadas se atienden directamente por MicroSIP mientras el IVR no esté operativo.</span>
       <span class="microsip">${icon('phone', 14)}Operando por MicroSIP</span></div>`;
-  } else if (k === 'links') {
-    const [main, bk] = state.links;
-    const msg = it.level === 'down' ? 'Ambos enlaces están caídos: no hay conectividad con la central.'
-      : !main.up ? `El enlace principal (${main.name}) está caído. El servicio sigue funcionando por el respaldo (${bk.name}), pero sin redundancia.`
-      : `El enlace de respaldo (${bk.name}) está caído. El servicio funciona por ${main.name}, pero no hay respaldo si falla.`;
-    failed = `<p class="muted" style="font-size:14px">${msg}</p>` + state.links.map(l => l.up
-      ? `<div class="box green" style="width:100%;flex-direction:row;align-items:center;gap:10px">${icon('check-circle', 18, 'var(--success-600)')}<b>${l.name}</b><span class="muted">· ${l.role}</span><b style="margin-left:auto;color:var(--text-success)">Operativo</b></div>`
-      : `<div class="fail"><div class="fail-top">${icon('network', 18, 'var(--error-600)')}<b>${l.name}</b><span class="muted">· ${l.role}</span><span style="margin-left:auto">${respTag(l.resp)}</span></div>
-          <span class="muted">Proveedor a contactar: <b>${l.name}</b> <span class="placeholder">(n° de soporte por definir)</span></span></div>`).join('');
-  } else {
-    failed = `<div class="fail"><div class="fail-top">${icon('monitor', 18, 'var(--error-600)')}<b>${state.apps.failed}</b></div>
-      <span class="placeholder">Qué aplicaciones se monitorean y cómo: por definir.</span></div>`;
   }
+  if (k === 'auto' && it.ok) body += lastCheck;
 
-  openModal(head + `
-    <div class="resp-block">
-      <div class="who"><span class="label">Responsable de la falla</span><div class="tags">${it.resp.map(respTag).join('')}</div></div>
-      <p>${respMsg}</p>
-    </div>
-    <div class="m-sec"><span class="label">Qué falló</span><div class="fail-list">${failed}</div></div>
-    ${flow}
-    <div class="m-sec"><span class="label">Qué hacer</span>
-      <ol class="todo">
-        <li>Paso 1 de la solución <span class="placeholder">(por definir)</span></li>
-        <li>Paso 2 de la solución <span class="placeholder">(por definir)</span></li>
-        <li>Si no se resuelve, escalar a ${it.resp.join(' / ')} <span class="placeholder">(contacto por definir)</span></li>
-      </ol>
-    </div>`, 'sm');
+  if (!it.ok) {
+    const both = it.resp.length > 1;
+    const respMsg = both ? 'La falla involucra pasos de Onnet y de Inelcom: cada uno debe revisar su parte.'
+      : it.resp[0] === 'Onnet' ? 'La falla está del lado de Onnet: hay que escalarla a su equipo. Contacto de escalamiento por definir.'
+      : 'La falla está del lado de Inelcom: la resuelve el equipo interno. Contacto de escalamiento por definir.';
+    body += `<div class="resp-block">
+        <div class="who"><span class="label">Responsable de la falla</span><div class="tags">${it.resp.map(respTag).join('')}</div></div>
+        <p>${respMsg}</p></div>
+      ${failed ? `<div class="m-sec"><span class="label">Qué falló</span><div class="fail-list">${failed}</div></div>` : ''}`;
+  }
+  openModal(head + body, size);
 }
 
 /* Contexto: entrada de llamadas y modo manual (solo informativo) */
@@ -253,7 +284,9 @@ function openIndicator(k) {
 /* =========================================================
    TICKETS
    ========================================================= */
-const tipoTag = t => `<span class="tag ${{ Nuevo: 't-nuevo', Reaperturado: 't-reap', Devuelto: 't-dev', Consulta: 't-cons' }[t]}">${t}</span>`;
+/* Tipo de ticket (lo entrega Onnet). Si es Reaperturado, lleva cuántas veces: "Reaperturado ×2" */
+const tipoTxt = (t, n) => t + (n ? ` ×${n}` : '');
+const tipoTag = (t, n) => `<span class="tag ${{ Nuevo: 't-nuevo', Reaperturado: 't-reap', Devuelto: 't-dev', Consulta: 't-cons' }[t]}" ${n ? `title="${n} reapertura${n > 1 ? 's' : ''}"` : ''}>${tipoTxt(t, n)}</span>`;
 const slaTag = s => s === 'in' ? '<span class="tag sla-in">Dentro de SLA</span>' : '<span class="tag sla-out">Fuera de SLA</span>';
 const stTag = s => s === 'espera' ? '<span class="tag t-espera">En espera</span>' : s === 'curso' ? '<span class="tag t-curso">En curso</span>' : '';
 
@@ -269,7 +302,6 @@ function phoneBox(t) {
 }
 const espTags = t => (t.esp || []).map(e => `<span class="tag person">${icon(e.m === 'call' ? 'phone' : 'file', 13)}${e.n}</span>`).join('');
 const vnoTag = t => `<span class="tag vno-tag">${t.vno}</span>`;
-const reopenTag = t => t.reopenCount ? `<span class="tag reopen-n" title="Reaperturas">${icon('rotate', 12)}${t.reopenCount}</span>` : '';
 
 /* Botón asignar / reasignar (disponible en todas partes) */
 function actionBtn(t, compact) {
@@ -289,8 +321,8 @@ const footRight = (t, withSla = true) => `<span class="foot-r">${withSla ? `<spa
 function reopenLine(t) {
   if (!t.originalAt) return '';
   const o = new Date(t.originalAt);
-  return `<span class="reopen-info" tabindex="0">${icon('rotate', 12)}Reabierto ${hhmm(new Date(t.start))} · Original ${ddmm(o)} ${hhmm(o)}
-    <span class="pop">El tiempo visible vuelve a cero en cada reapertura. La fecha de ingreso original (${ddmm(o)} ${hhmm(o)}) y las ${t.reopenCount} reapertura(s) quedan registradas en el detalle del ticket.</span></span>`;
+  return `<span class="reopen-info" tabindex="0">${icon('rotate', 12)}Reaperturado ${hhmm(new Date(t.start))} · Original ${ddmm(o)} ${hhmm(o)}
+    <span class="pop">El tiempo visible vuelve a cero cada vez que el ticket se reapertura. La fecha de ingreso original (${ddmm(o)} ${hhmm(o)}) y las ${t.reopenCount} reapertura(s) quedan registradas en el detalle del ticket.</span></span>`;
 }
 const barPct = t => Math.min(100, elapsed(t) / (t.sla * MIN) * 100);
 
@@ -300,7 +332,7 @@ function waitingCard(t) {
   return `<article class="ticket ${cw ? 'call-waiting' : ''} ${isLate(t) ? 'danger' : ''}" id="tk-${t.id}">
     ${cw ? `<div class="callbar" role="status"><span class="ring-ic">${icon('phone-in', 17)}</span>Llamada esperando<span class="who">· ${t.caller}</span><span class="w" data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</span></div>` : ''}
     <div class="t-top"><div class="t-info">
-      <div class="tags">${phoneBox(t)}${espTags(t)}${stTag(t.st)}${isLate(t) ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo)}${reopenTag(t)}</div>
+      <div class="tags">${phoneBox(t)}${espTags(t)}${stTag(t.st)}${isLate(t) ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo, t.reopenCount)}</div>
       <button class="t-id" onclick="openTicket('${t.id}')">${t.id} <small>${t.origen ? 'Asignado por ' + t.origen : 'Sin asignar'}</small></button></div>
       <div class="t-time"><div class="l">${wait ? 'Tiempo sin asignar' : 'Tiempo en curso'}</div><div class="v" data-el="${t.id}" style="color:${wait ? timeColor(t) : 'var(--text-tertiary)'}">${mmss(elapsed(t))}</div></div></div>
     ${wait ? `<div style="display:flex;flex-direction:column;gap:10px"><div class="bar"><i data-bar="${t.id}" style="width:${barPct(t)}%;background:${timeColor(t)}"></i></div>
@@ -313,7 +345,7 @@ function assignedCard(t) {
   return `<article class="ticket ${out ? 'danger' : ''}" id="tk-${t.id}">
     ${t.pendingChange ? `<div style="display:flex"><span class="tag pending">${icon('clock', 13)}P. cambio de estado</span></div>` : ''}
     <div class="t-top"><div class="t-info">
-      <div class="tags">${phoneBox(t)}${espTags(t)}${out ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo)}${reopenTag(t)}</div>
+      <div class="tags">${phoneBox(t)}${espTags(t)}${out ? slaTag('out') : ''}${vnoTag(t)}${tipoTag(t.tipo, t.reopenCount)}</div>
       <button class="t-id" onclick="openTicket('${t.id}')">${t.id} <small>Asignado ${t.origen === 'API' ? 'por API' : 'manual'}</small></button></div>
       <div class="t-time"><div class="l">${out ? 'Tiempo transcurrido' : 'Tiempo restante'}</div><div class="v" data-${out ? 'el' : 'rem'}="${t.id}" style="color:${out ? 'var(--text-error)' : timeColor(t)}">${out ? mmss(elapsed(t)) : mmss(remaining(t))}</div></div></div>
     ${out ? '' : `<div style="display:flex;flex-direction:column;gap:10px"><div class="bar"><i data-bar="${t.id}" style="width:${barPct(t)}%;background:${timeColor(t)}"></i></div>
@@ -348,7 +380,7 @@ function tvRow(t) {
     cw ? `<span class="tv-flag call">${icon('phone-in', 22)}Llamando <b data-cw="${t.id}">${mmss(Date.now() - t.callSince)}</b></span>` : '',
     t.pendingChange ? `<span class="tv-flag pend">${icon('clock', 22)}Pend. cambio de estado</span>` : '',
   ].join('');
-  const meta = [who, t.vno, t.tipo, t.reopenCount ? `Reabierto ×${t.reopenCount}` : ''].filter(Boolean).join(' · ');
+  const meta = [who, t.vno, t.tipo && tipoTxt(t.tipo, t.reopenCount)].filter(Boolean).join(' · ');
   let lbl, v, color;
   if (out) { lbl = 'Transcurrido'; v = `<b class="v" data-el="${t.id}">${mmss(elapsed(t))}</b>`; color = 'var(--text-error)'; }
   else if (t.q === 'asg') { lbl = 'Restante'; v = `<b class="v" data-rem="${t.id}">${mmss(remaining(t))}</b>`; color = timeColor(t); }
@@ -407,7 +439,7 @@ function openTicket(id) {
   openModal(`<div class="m-head">${icon('file', 26, 'var(--blue-support-500)')}<h3>${t.id} <small>· ${t.vno}</small></h3>${closeBtn()}</div>
     <div class="m-grid">
       <div style="display:flex;flex-direction:column;gap:18px">
-        <div class="m-sec"><span class="label">Estado</span><div class="tags">${stTag(t.st)}${t.tipo ? tipoTag(t.tipo) : slaTag(t.slaTag)}${reopenTag(t)}</div></div>
+        <div class="m-sec"><span class="label">Estado</span><div class="tags">${stTag(t.st)}${t.tipo ? tipoTag(t.tipo, t.reopenCount) : slaTag(t.slaTag)}</div></div>
         <div class="m-sec"><span class="label">Especialista</span><p>${t.esp ? t.esp.map(e => e.n + (e.m === 'call' ? ' (llamada)' : ' (ticket)')).join(' · ') : 'Sin asignar'}</p></div>
       </div>
       <div class="m-sec"><span class="label">Tiempo</span><b style="font-size:26px;font-variant-numeric:tabular-nums">${t.start ? mmss(elapsed(t)) : t.curso}</b></div>
@@ -446,7 +478,7 @@ function renderAssign() {
   const timeL = isUnassigned(t) ? 'Tiempo sin asignar' : 'Tiempo restante';
   const timeV = t.start ? (t.q === 'wait' ? mmss(elapsed(t)) : mmss(remaining(t))) : t.curso;
   openModal(title + `
-    <div class="as-ticket"><div class="t-top"><div class="t-info"><div class="tags">${stTag(t.st)}${vnoTag(t)}${t.tipo ? tipoTag(t.tipo) : ''}</div><b style="font-size:20px;line-height:28px">${t.id}</b></div>
+    <div class="as-ticket"><div class="t-top"><div class="t-info"><div class="tags">${stTag(t.st)}${vnoTag(t)}${t.tipo ? tipoTag(t.tipo, t.reopenCount) : ''}</div><b style="font-size:20px;line-height:28px">${t.id}</b></div>
       <div class="t-time"><div class="l">${timeL}</div><div class="v" style="color:var(--text-secondary)">${timeV}</div></div></div>
       ${current ? `<div class="as-current">${icon('user', 16)}Asignado actualmente a <b>${current}</b></div>` : ''}</div>
     <div class="m-sec"><label for="sp-q" style="font-size:16px;font-weight:700">Selecciona especialista</label>
@@ -629,8 +661,8 @@ function renderDemo() {
     <label><input type="radio" name="rt" ${state.routing === 'general' ? 'checked' : ''} onchange="state.routing='general';renderAll()">Cola general</label>
     <h5>Operación</h5>
     <label><input type="checkbox" ${state.manual ? 'checked' : ''} onchange="state.manual=this.checked;renderAll()">Modo manual activo</label>
-    ${state.links.map((l, i) => `<label><input type="checkbox" ${l.up ? '' : 'checked'} onchange="state.links[${i}].up=!this.checked;renderAll()">Caída: enlace ${l.name} (${l.role.toLowerCase()})</label>`).join('')}
-    <label><input type="checkbox" ${!state.apps.up ? 'checked' : ''} onchange="state.apps.up=!this.checked;renderAll()">Aplicaciones con falla</label>
+    ${state.links.map((l, i) => `<label><input type="checkbox" ${l.up ? '' : 'checked'} onchange="setUp(state.links[${i}],!this.checked)">Caída: enlace ${l.name} (${l.role.toLowerCase()})</label>`).join('')}
+    <label><input type="checkbox" ${state.apps.list[2].up ? '' : 'checked'} onchange="setUp(state.apps.list[2],!this.checked)">Caída: ${state.apps.list[2].n}</label>
     <label><input type="checkbox" ${!state.ivr ? 'checked' : ''} onchange="state.ivr=!this.checked;renderAll()">IVR caído</label>
     <label><input type="checkbox" ${state.callWaiting ? 'checked' : ''} onchange="state.callWaiting=this.checked;renderAll()">Llamada esperando en ticket</label>
     <h5>Tickets</h5>
@@ -658,6 +690,8 @@ function toggleLoad(on) {
   renderAll();
 }
 state.feedDown = false;   // solo prototipo: simula que el dashboard deja de recibir datos
+/* Enlace o aplicación que cambia de estado: "Desde" pasa a ser ahora */
+function setUp(x, up) { x.up = up; x.since = Date.now(); renderAll(); }
 function toggleStep(id, down) { const s = state.steps.find(x => x.id === id); s.up = !down; s.downSince = down ? Date.now() - 95000 : null; renderAll(); }
 
 /* =========================================================

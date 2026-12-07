@@ -146,11 +146,44 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .fail{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:var(--radius-md);border:1px solid var(--border-error);background:var(--background-error)}
 .fail-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fail-top b{color:var(--text-error);font-size:15px}
-.flow{display:flex;flex-wrap:wrap;gap:6px}
-.flow span{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:var(--radius-pill);font-size:12px;font-weight:600;border:1px solid var(--success-200);background:var(--success-50);color:var(--text-success)}
-.flow span.off{border-color:var(--border-error);background:var(--background-error);color:var(--text-error)}
-.todo{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--text-secondary)}
-.todo li::marker{color:var(--text-tertiary);font-weight:700}
+/* Cabecera de los modales de estado: título + resumen */
+.m-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.m-sub{font-size:15px;line-height:22px;color:var(--text-tertiary)}
+.lv-ok{color:var(--text-success)}
+.lv-warn{color:var(--text-warning)}
+.lv-down{color:var(--text-error)}
+
+/* Flujo de la automatización: cajas conectadas en orden */
+.flowd{display:flex;align-items:stretch;overflow-x:auto;padding:2px 2px 6px}
+.fl-step{flex:1 1 0;min-width:112px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px 12px;border-radius:var(--radius-md);border:1px solid var(--border-strong);background:var(--background-secondary)}
+.fl-top{width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.fl-n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--background-tertiary);color:var(--text-secondary)}
+.fl-step b{font-size:13.5px;line-height:18px;margin-bottom:6px}
+.fl-st{margin-top:auto;padding-top:10px;display:inline-flex;align-items:center;gap:4px;font-size:12.5px;line-height:16px;font-weight:700;color:var(--text-success)}
+.fl-step.off{background:var(--background-error);border:2px solid var(--border-error);padding:9px 11px 11px}
+.fl-step.off b,.fl-step.off .fl-st{color:var(--text-error)}
+.fl-step.off .fl-n{background:var(--error-600);color:var(--text-inverse)}
+.fl-link{flex:0 0 24px;align-self:center;position:relative;height:2px;background:var(--neutral-400)}
+.fl-link::after{content:"";position:absolute;right:-1px;top:-5px;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:8px solid var(--neutral-400)}
+.fl-link.cut{background:repeating-linear-gradient(90deg,var(--error-500) 0 4px,transparent 4px 8px)}
+.fl-link.cut::after{border-left-color:var(--error-500)}
+
+/* Tabla de detalle (enlaces, aplicaciones) */
+.dt-card{border:1px solid var(--border-strong);border-radius:var(--radius-lg);overflow-x:auto}
+.dt{width:100%;border-collapse:collapse;font-size:15px;line-height:20px}
+.dt th{background:var(--background-secondary);text-align:left;font-size:14px;font-weight:700;color:var(--text-secondary);padding:14px 20px;border-bottom:1px solid var(--border-strong);white-space:nowrap}
+.dt td{padding:14px 20px;border-top:1px solid var(--border-default);vertical-align:middle;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dt tbody tr:first-child td{border-top:0}
+.dt td b{color:var(--text-primary)}
+.dt td small{display:block;font-size:12.5px;line-height:16px;color:var(--text-tertiary)}
+.dt tr.down td{color:var(--text-primary);font-weight:700}
+.dt tr.down td small{font-weight:400}
+.stc{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.stc.ok{color:var(--text-success)}
+.stc.down{color:var(--text-error)}
+.ck-cell{display:flex;align-items:center;gap:12px}
+.ck{flex-shrink:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--success-600);color:var(--text-inverse)}
+.ck.down{background:var(--error-600)}
 .placeholder{font-size:12px;color:var(--text-tertiary);font-style:italic}
 
 /* ---------- Tiles (indicadores, especialistas, llamadas) ---------- */
@@ -253,7 +286,6 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .tag.sla-in{background:var(--background-primary);border-color:var(--border-success);color:var(--text-success)}
 .tag.sla-out{background:var(--background-primary);border-color:var(--border-error);color:var(--text-error)}
 .tag.pending{background:var(--background-warning);border-color:var(--border-warning);color:var(--text-warning);font-weight:600;padding:2px 10px}
-.tag.reopen-n{background:var(--background-primary);border-color:var(--warning-600);color:var(--text-warning);padding:2px 8px}
 
 /* Ícono de teléfono con historial de llamadas (tooltip) */
 .phone{position:relative;width:26px;height:26px;border-radius:var(--radius-sm);display:grid;place-items:center;color:#fff;background:var(--neutral-500)}

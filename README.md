@@ -77,11 +77,15 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 ## Reglas de negocio que muestra la interfaz
 
 - **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* (caído = se opera por MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado, como contexto: entrada de llamadas (Smart routing / Cola general) y modo manual.
-- **Falla:** al hacer clic en un ítem caído se abre un modal con el **responsable de la falla (Onnet o Inelcom)**, qué falló (pasos caídos, error reportado) y qué hacer. El responsable de cada paso está en `resp` de `js/data.js`.
+- **Detalle de cada ítem:** al hacer clic en un ítem del estado del servicio se abre su modal. La cabecera lleva el estado y un resumen, por ejemplo "1 de 2 operativos".
+  - **Automatización:** muestra el flujo como cajas conectadas en orden, una por paso, con su responsable (Onnet / Inelcom) y su estado. La caja del paso caído se pone roja y la conexión que sale de ella queda cortada. Si el flujo es más ancho que el modal, se desplaza de lado.
+  - **Enlaces:** tabla con Movistar y GTD siempre a la vista: estado, latencia, desde cuándo y última verificación (`latency` y `since` en `data.js`).
+  - **Aplicaciones:** checklist con aplicación, estado y última verificación. Las aplicaciones son **de ejemplo** ("Aplicación #1"…"#5" en `state.apps.list`): se reemplazan por las reales cuando se definan.
+- **Falla:** el modal agrega el **responsable de la falla (Onnet o Inelcom)** con lo que corresponde hacer y, en la automatización, el error reportado de cada paso caído. El responsable de cada paso, enlace y aplicación está en `resp` de `js/data.js`.
 - **SLA de 10 min.** Tiempo restante en verde sobre 50%, naranjo entre 25 y 50%, rojo bajo 25% o vencido (`timeColor` en `app.js`). El tiempo sin asignar de los tickets en espera usa la misma escala.
 - **Fuera de SLA:** no hay una bandeja aparte. El ticket que pasa su SLA (`isLate`) se queda en su bandeja, en espera o asignados. Su tarjeta se pone roja y lleva la etiqueta "Fuera de SLA". La cabecera de la bandeja muestra cuántos hay, y el indicador *Fuera de SLA* los suma.
 - **Orden por urgencia:** en espera, primero el que tiene una llamada esperando y luego el que lleva más tiempo; asignados, el que vence antes arriba, así que los fuera de SLA quedan primero.
-- **Reapertura:** el reloj visible vuelve a cero; la fecha de ingreso original y el n° de reaperturas se guardan y se ven en el detalle del ticket.
+- **Reaperturado:** se usa una sola palabra, la del tipo que entrega Onnet. La etiqueta suma cuántas veces se reaperturó ("Reaperturado ×2"). El reloj visible vuelve a cero; la fecha de ingreso original se ve en el pie de la tarjeta ("Reaperturado 10:41 · Original 06/12 09:00") y en el detalle del ticket.
 - **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación exige elegir un motivo, y el aviso de confirmación permite deshacer durante 8 s.
 - **Fuera de alcance por ahora:** activar el modo manual y cambiar la vía de entrada de llamadas. El dashboard solo informa esos estados.
 
@@ -89,9 +93,9 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 
 - Detalle de cada paso (errores esperados, criterio de modo manual, contacto de escalamiento): se completa cuando Elvis comparta el flujo.
 - Responsables por confirmar: API Disponibilidad (U Contact) e IVR quedaron como Onnet; Aplicaciones y ambos enlaces como Inelcom.
-- Qué aplicaciones se monitorean y cómo; fuente del monitoreo del IVR.
-- Pasos de "Qué hacer" para cada falla (hoy son texto de ejemplo).
+- Qué aplicaciones se monitorean y cómo (hoy son "Aplicación #1–#5" de ejemplo), y la fuente del monitoreo del IVR.
+- Contactos de escalamiento de Onnet, Inelcom y proveedores de enlace.
 
 ## Solo prototipo
 
-El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, aplicaciones, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
+El botón **Simular estados** (abajo a la derecha) sirve para revisar los estados (pasos caídos, IVR, enlaces Movistar/GTD, caída de la Aplicación #3, modo manual, llamada esperando, sin fuera de SLA, día con mucha carga, corte de datos) y tiene un enlace para abrir o salir del modo pantalla. No forma parte del diseño: en producción se quita del `index.html` junto con `renderDemo()` en `app.js`.
