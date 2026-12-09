@@ -608,7 +608,7 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tv-pill.ok{border-color:var(--border-success);background:var(--background-success);color:var(--text-success)}
 .tv-pill.warn{border-color:var(--warning-400);background:var(--warning-100);color:var(--warning-900)}
 .tv-pill.err{border-color:var(--border-error);background:var(--background-error);color:var(--text-error)}
-.tvq-tiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.tvq-tiles{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:24px}
 
 .tvt{container-type:size;position:relative;display:flex;align-items:center;gap:28px;min-height:0;padding:12px 28px;border-radius:16px;border:1px solid var(--border-default);background:var(--background-secondary);font:inherit;text-align:left;cursor:pointer;transition:box-shadow .15s ease-out,transform .15s ease-out}
 .tvt:hover{box-shadow:0 6px 18px rgba(16,30,41,.12);transform:translateY(-1px)}
@@ -616,11 +616,11 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tvt-more{position:absolute;right:14px;bottom:12px;display:inline-flex;color:var(--text-tertiary);opacity:.55;transition:opacity .15s}
 .tvt:hover .tvt-more,.tvt:focus-visible .tvt-more{opacity:1}
 @media (prefers-reduced-motion:reduce){.tvt,.tvt:hover{transition:none;transform:none}}
-.tvt-n{flex-shrink:0;min-width:.6em;font-size:clamp(64px,78cqh,150px);line-height:.9;font-weight:700;letter-spacing:-.03em;text-align:center;font-variant-numeric:tabular-nums;color:var(--text-primary)}
-.tvt-info{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
-.tvt-name{display:flex;align-items:center;gap:10px;font-size:32px;line-height:38px;font-weight:700;color:var(--text-primary)}
+.tvt-n{flex-shrink:0;min-width:.6em;font-size:clamp(56px,66cqh,130px);line-height:.9;font-weight:700;letter-spacing:-.03em;text-align:center;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+.tvt-info{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.tvt-name{display:flex;align-items:center;gap:8px;font-size:28px;line-height:34px;font-weight:700;color:var(--text-primary)}
 .tvt-name .ic{color:var(--icon-secondary)}
-.tvt-st{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:var(--radius-pill);border:1px solid var(--border-default);background:var(--background-primary);font-size:18px;line-height:24px;font-weight:700;color:var(--text-secondary)}
+.tvt-st{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:var(--radius-pill);border:1px solid var(--border-default);background:var(--background-primary);font-size:17px;line-height:22px;font-weight:700;color:var(--text-secondary)}
 .tvt-call{position:absolute;top:12px;right:14px;display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:var(--radius-pill);border:1px solid var(--border-strong);background:var(--background-primary);color:var(--text-tertiary);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 .tvt-call.on{border-color:var(--success-600);background:var(--success-600);color:#fff}
 /* Estado del tipo: tinte + borde; el rojo y el ámbar llevan borde de 2 px para verse desde lejos */
@@ -634,6 +634,30 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tvt.out .tvt-st{border-color:var(--error-600);background:var(--error-700);color:#fff}
 .tvt.none .tvt-n,.tvt.none .tvt-name{color:var(--text-tertiary)}
 .tvt.none .tvt-st{color:var(--text-tertiary)}
+.tvt-max{display:flex;align-items:baseline;gap:8px;font-size:18px;line-height:24px;font-weight:600;color:var(--text-secondary)}
+.tvt-max b{font-size:26px;line-height:28px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+.tvt.soon .tvt-max b{color:var(--warning-800)}
+.tvt.out .tvt-max b{color:var(--text-error)}
+/* Nuevo = prioridad: caja pintada completa. Devuelto y Reaperturado quedan en tono tenue. */
+.tvt.strong.ok{border:2px solid var(--success-800);background:var(--success-700);padding:11px 27px}
+.tvt.strong.soon{border:2px solid var(--warning-500);background:var(--warning-300);padding:11px 27px}
+.tvt.strong.out{border:2px solid var(--error-800);background:var(--error-600);padding:11px 27px}
+.tvt.strong:is(.ok,.out) :is(.tvt-n,.tvt-name,.tvt-name .ic,.tvt-max,.tvt-max b,.tvt-more){color:#fff}
+.tvt.strong:is(.ok,.out) .tvt-st{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.16);color:#fff}
+.tvt.strong.soon :is(.tvt-n,.tvt-name,.tvt-name .ic,.tvt-max,.tvt-max b,.tvt-more){color:var(--warning-950)}
+.tvt.strong.soon .tvt-st{border-color:var(--warning-800);background:rgba(255,255,255,.35);color:var(--warning-950)}
+.tvt.strong:not(.none) .tvt-call{border-color:#fff;background:#fff;color:var(--text-secondary)}
+.tvt.strong:not(.none) .tvt-call.on{color:var(--success-700)}
+/* Nuevo (principal): más ancho y con desglose; misma tipografía que las demás */
+.tvt-bd{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:18px;line-height:24px;font-weight:600;color:var(--text-secondary)}
+.tvt-bd>span{display:inline-flex;align-items:center;gap:6px}
+.tvt-bd b{font-size:18px;font-variant-numeric:tabular-nums}
+.tvt-bd .z{opacity:.55}
+.tvt.strong:is(.ok,.out) .tvt-bd{color:#fff}
+.tvt.strong.soon .tvt-bd{color:var(--warning-950)}
+/* Devuelto y Reaperturado (secundarias): compactas */
+.tvt.sec{gap:20px;padding:12px 22px}
+.tvt.sec:is(.soon,.out){padding:11px 21px}
 
 /* Franjas bajas: llamadas de hoy y especialistas */
 .tvduo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;flex-shrink:0}

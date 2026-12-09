@@ -723,6 +723,8 @@ function highlight(id) {
 /* =========================================================
    ESPECIALISTAS + LLAMADAS
    ========================================================= */
+/* Logueados hoy: todos menos los desconectados (el total de la dotación no se muestra) */
+const logged = () => SPECS.filter(s => s.st !== 'desconectado').length;
 const SPEC_STATES = {
   disponible:    { l: 'Disponibles',    i: 'users',   c: 'var(--text-success)',      cls: 't-green' },
   no_disponible: { l: 'No disponibles', i: 'pause',   c: 'var(--text-warning)',      cls: 't-amber' },
@@ -732,7 +734,7 @@ const SPEC_STATES = {
 function renderSpecs() {
   const n = SPECS.length, cnt = k => SPECS.filter(s => s.st === k).length;
   const pct = Math.round((cnt('disponible') + cnt('ocupado')) / n * 100);
-  $('#specs').innerHTML = `<div class="metric-head"><div class="total"><span>Especialistas en total</span><b>${n}</b></div>
+  $('#specs').innerHTML = `<div class="metric-head"><div class="total"><span>Logueados hoy</span><b>${logged()}</b></div>
       <div class="breakdown"><div class="meter-row"><span>Disponibilidad</span><b>${pct}%</b></div>${peopleDots()}</div></div>
     <div class="tiles four">${Object.entries(SPEC_STATES).map(([k, s]) => `<button class="tile compact" onclick="openSpecState('${k}')"><span class="lbl"><i class="pdot ${k}" aria-hidden="true"></i>${s.l}</span><span class="val">${cnt(k)}</span></button>`).join('')}</div>`;
 }
@@ -904,10 +906,18 @@ function tvTile(list, tipo, q) {
     : l.map(slaLv).reduce((a, b) => LV_ORDER.indexOf(b) > LV_ORDER.indexOf(a) ? b : a, 'ok');
   const calls = l.filter(t => callLive(t) || callWaitingOn(t)).length;
   const x = TV_LV[lv];
-  return `<button class="tvt ${lv}" data-tv="${q}-${tipo}" onclick="openTvList('${q}','${tipo}')"
+  /* Lo que más lleva: en espera = cuánto lleva sin asignar; asignados = cuánto lleva abierto */
+  const max = n ? mmss(Math.max(...l.map(elapsed))) : '';
+  /* Nuevo es la prioridad: media fila, caja pintada y desglose por estado. Devuelto y Reaperturado, compactos y tenues. */
+  const main = tipo === 'Nuevo';
+  const by = k => l.filter(t => slaLv(t) === k).length;
+  const bd = main && n ? `<span class="tvt-bd">${[['out', 'fuera de SLA', 'alert-c'], ['soon', 'por vencer', 'alert'], ['ok', 'en plazo', 'check-circle']]
+    .map(([k, txt, ic]) => `<span class="${by(k) ? '' : 'z'}">${icon(ic, 18)}<b>${by(k)}</b> ${txt}</span>`).join('')}</span>` : '';
+  return `<button class="tvt ${lv} ${main ? 'strong main' : 'sec'}" data-tv="${q}-${tipo}" onclick="openTvList('${q}','${tipo}')"
       aria-label="${tipo}: ${n} ticket${n === 1 ? '' : 's'}, ${x.l.toLowerCase()}. Ver detalle">
     <b class="tvt-n">${n}</b>
-    <div class="tvt-info"><span class="tvt-name">${icon(TIPO_IC[tipo], 26)}${tipo}</span><span class="tvt-st">${icon(x.i, 20)}${x.l}</span></div>
+    <div class="tvt-info"><span class="tvt-name">${icon(TIPO_IC[tipo], 26)}${tipo}</span><span class="tvt-st">${icon(x.i, 20)}${x.l}</span>
+      ${n ? `<span class="tvt-max">${q === 'wait' ? 'Mayor espera' : 'Mayor tiempo'} <b>${max}</b></span>` : ''}${bd}</div>
     <span class="tvt-call ${calls ? 'on' : ''}">${icon('phone', 16)}${calls}</span>
     <span class="tvt-more" aria-hidden="true">${icon('chevron', 16)}</span></button>`;
 }
@@ -980,7 +990,7 @@ function renderTV() {
     <section class="card status">${statusHtml(stale ? `<span class="tv-pill err">${icon('alert-c', 18)}Sin datos desde las ${timeStr(new Date(state.lastUpdate))}</span>` : '')}</section>
     <div class="tvduo">
       <section class="card tvrow">
-        <div class="tvq-h"><h2>${icon('users', 28, 'var(--icon-secondary)')}Especialistas<span class="count neutral">${SPECS.length}</span></h2></div>
+        <div class="tvq-h"><h2>${icon('users', 28, 'var(--icon-secondary)')}Especialistas<span class="count neutral">${logged()} logueados</span></h2></div>
         <div class="tvms">${Object.entries(SPEC_STATES).map(([k, x]) => m(x.i, cnt(k), x.l, cnt(k) ? '' : 'zero', x.c)).join('')}</div>
       </section>
       <section class="card tvrow">
@@ -995,8 +1005,8 @@ function renderTV() {
       </section>
     </div>
     ${tvQueue('Tickets en espera de asignar', 'timer', w, 'wait', cw.length
-      ? `<span class="tv-pill warn">${icon('phone-in', 18)}${cw.length} llamada${cw.length > 1 ? 's' : ''} esperando</span>` : `<span class="tv-pill ok">${icon('check-circle', 18)}Sin llamadas en espera</span>`)}
-    ${tvQueue('Tickets asignados', 'user', a, 'asg', `<span class="tv-pill ${late ? 'err' : 'ok'}">${icon(late ? 'alert-c' : 'check-circle', 18)}${late} fuera de SLA</span>`)}`;
+      ? `<span class="tv-pill warn">${icon('phone-in', 18)}${cw.length} llamada${cw.length > 1 ? 's' : ''} esperando</span>` : '')}
+    ${tvQueue('Tickets asignados', 'user', a, 'asg', late ? `<span class="tv-pill err">${icon('alert-c', 18)}${late} fuera de SLA</span>` : '')}`;
   if (f) document.querySelector(`[data-tv="${f}"]`)?.focus({ preventScroll: true });
   tvListTick();
 }

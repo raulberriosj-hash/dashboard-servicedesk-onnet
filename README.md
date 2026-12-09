@@ -64,18 +64,23 @@ Es una pantalla de solo lectura y sigue la maqueta que envió jefatura: no lista
 De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las cards tienen esquinas de 24 px y por dentro se separan 16 px:
 1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss" en su cabecera.
 2. **Especialistas** y **Llamadas · hoy**, una al lado de la otra. Las cuatro cards de abajo se arman igual: título con su total como contador, un aviso de estado a la derecha cuando aplica y las cifras debajo.
-   - *Especialistas* lleva el total junto al título y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
+   - *Especialistas* lleva junto al título cuántos están **logueados hoy** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
    - *Llamadas · hoy* lleva el total del día junto al título y, a la derecha, el *Nivel de servicio*: verde si cumple la meta (≥ 90 % atendidas antes de 20 s) y rojo si no. La meta no se escribe en pantalla.
    - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra.
 3. **Tickets en espera de asignar** y **Tickets asignados**:
    - Cada bandeja lleva su total y tres indicadores, uno por tipo: *Nuevo*, *Devuelto* y *Reaperturado*, cada uno con su ícono.
-   - Cada indicador muestra la cantidad grande, su estado de SLA y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
+   - Cada indicador muestra la cantidad grande, su estado de SLA, lo que más lleva (*Mayor espera* en la bandeja de espera, *Mayor tiempo* en asignados) y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
+   - *Nuevo* es la prioridad y se distingue además del color:
+     - Ocupa la mitad del ancho de la bandeja; *Devuelto* y *Reaperturado* se reparten la otra mitad.
+     - Su caja va pintada completa con el color del estado; las otras dos van en tono tenue.
+     - Lleva un desglose propio: cuántos están fuera de SLA, por vencer y en plazo (los que están en 0 se atenúan).
+     - Todas las tarjetas usan la misma tipografía; *Devuelto* y *Reaperturado* muestran cantidad, estado y mayor tiempo.
    - El estado de cada tipo es el de su ticket más urgente:
      - *Sin tickets*: gris (la cantidad es 0).
      - *En plazo*: verde.
      - *Pronto a vencer*: amarillo, queda menos del 25 % del SLA (`TV_SOON` en `app.js`; con SLA de 10 min, los últimos 2:30; en un Devuelto, los últimos 5:00).
      - *Fuera de SLA*: rojo, al menos un ticket con el SLA vencido.
-   - Avisos en la cabecera de cada bandeja: "N llamadas esperando" / "Sin llamadas en espera" y "N fuera de SLA".
+   - Avisos en la cabecera de cada bandeja, solo si hay algo: "N llamadas esperando" y "N fuera de SLA". En cero no se muestra nada.
    - **Detalle (si se necesita):** al hacer clic en un indicador se abre la lista de los tickets que cuenta, del más urgente al menos urgente, con su VNO, especialista (en asignados), llamada y tiempo (vence en / fuera de SLA hace / transcurrido si no tiene SLA). Cada fila abre el detalle del ticket, con *Volver a la lista*. En TV no se puede asignar ni reasignar, y el resto de los modales (estado del servicio, especialistas) sigue desactivado.
 
 Por confirmar:
