@@ -67,11 +67,11 @@ De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las 
    - *Especialistas* lleva junto al título cuántos están **logueados hoy** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
    - *Llamadas · hoy* lleva el total del día junto al título y, a la derecha, el *Nivel de servicio*: verde si cumple la meta (≥ 90 % atendidas antes de 20 s) y rojo si no. La meta no se escribe en pantalla.
    - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra.
-3. **Tickets en espera de asignar** y **Tickets asignados**:
+3. **Tickets en espera de asignar** y **Tickets asignados**, una al lado de la otra:
    - Cada bandeja lleva su total y tres indicadores, uno por tipo: *Nuevo*, *Devuelto* y *Reaperturado*, cada uno con su ícono.
    - Cada indicador muestra la cantidad grande, su estado de SLA, lo que más lleva (*Mayor espera* en la bandeja de espera, *Mayor tiempo* en asignados) y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
    - *Nuevo* es la prioridad y se distingue además del color:
-     - Ocupa la mitad del ancho de la bandeja; *Devuelto* y *Reaperturado* se reparten la otra mitad.
+     - Va arriba, a todo el ancho de la bandeja; *Devuelto* y *Reaperturado* van abajo, una al lado de la otra. Las tres tarjetas tienen el mismo alto.
      - Su caja va pintada completa con el color del estado; las otras dos van en tono tenue.
      - Todas las tarjetas usan la misma tipografía y muestran cantidad, estado y mayor tiempo.
    - El estado de cada tipo es el de su ticket más urgente:

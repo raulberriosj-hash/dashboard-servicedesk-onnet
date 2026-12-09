@@ -600,7 +600,8 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tv .resp{font-size:16px;padding:2px 12px}
 
 /* Bandejas: total y un indicador por tipo */
-.tvq{flex:1;min-height:0}
+.tvqs{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.tvq{min-height:0}
 .tvq-h{display:flex;align-items:center;gap:16px}
 .tvq-h h2{flex:1;display:flex;align-items:center;gap:12px;font-size:28px;line-height:36px;font-weight:700}
 .tv .count{font-size:22px;padding:2px 16px}
@@ -608,7 +609,9 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tv-pill.ok{border-color:var(--border-success);background:var(--background-success);color:var(--text-success)}
 .tv-pill.warn{border-color:var(--warning-400);background:var(--warning-100);color:var(--warning-900)}
 .tv-pill.err{border-color:var(--border-error);background:var(--background-error);color:var(--text-error)}
-.tvq-tiles{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:24px}
+/* Dentro de cada bandeja: Nuevo arriba a todo el ancho; Devuelto y Reaperturado abajo. Las tres del mismo alto. */
+.tvq-tiles{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:24px}
+.tvt.main{grid-column:1 / -1}
 
 .tvt{container-type:size;position:relative;display:flex;align-items:center;gap:28px;min-height:0;padding:12px 28px;border-radius:16px;border:1px solid var(--border-default);background:var(--background-secondary);font:inherit;text-align:left;cursor:pointer;transition:box-shadow .15s ease-out,transform .15s ease-out}
 .tvt:hover{box-shadow:0 6px 18px rgba(16,30,41,.12);transform:translateY(-1px)}

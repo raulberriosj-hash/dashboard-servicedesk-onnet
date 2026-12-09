@@ -1001,9 +1001,11 @@ function renderTV() {
         </div>
       </section>
     </div>
+    <div class="tvqs">
     ${tvQueue('Tickets en espera de asignar', 'timer', w, 'wait', cw.length
       ? `<span class="tv-pill warn">${icon('phone-in', 18)}${cw.length} llamada${cw.length > 1 ? 's' : ''} esperando</span>` : '')}
-    ${tvQueue('Tickets asignados', 'user', a, 'asg', late ? `<span class="tv-pill err">${icon('alert-c', 18)}${late} fuera de SLA</span>` : '')}`;
+    ${tvQueue('Tickets asignados', 'user', a, 'asg', late ? `<span class="tv-pill err">${icon('alert-c', 18)}${late} fuera de SLA</span>` : '')}
+    </div>`;
   if (f) document.querySelector(`[data-tv="${f}"]`)?.focus({ preventScroll: true });
   tvListTick();
 }
