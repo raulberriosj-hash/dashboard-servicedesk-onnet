@@ -84,7 +84,7 @@ let lastBanners = null;
 /* =========================================================
    ESTADO DEL SERVICIO
    Checklist con luz verde/roja (automatización, IVR, aplicaciones)
-   + contexto (entrada de llamadas, modo manual).
+   + contexto (modo manual).
    ========================================================= */
 const respTag = r => `<span class="resp resp-${r.toLowerCase()}">${r}</span>`;
 
@@ -122,16 +122,10 @@ function linksStatus() {
 }
 
 function renderStatus() {
-  const r = state.routing === 'smart';
-  $('#ctx').innerHTML = `
-    <button class="ctx-item" onclick="openOp('routing')" aria-label="Entrada de llamadas: ${r ? 'Smart routing' : 'Cola general'}">
-      <span class="ctx-lbl">Entrada de llamadas</span>
-      <span class="segv" aria-hidden="true"><span class="${r ? 'on' : ''}">Smart routing</span><span class="${r ? '' : 'on'}">Cola general</span></span>
-    </button>
-    <button class="ctx-item" onclick="openOp('manual')" aria-label="Modo manual: ${state.manual ? 'activo' : 'inactivo'}">
-      <span class="ctx-lbl">Modo manual</span>
-      <span class="chip ${state.manual ? 'on' : ''}">${icon('hand', 14)}${state.manual ? 'Activo' : 'Inactivo'}</span>
-    </button>`;
+  /* Selector de asignación: muestra las dos opciones y cuál está activa. Cualquiera de las dos abre el modal,
+     que confirma el cambio (o muestra el estado y los cambios de hoy si se pulsa la activa). */
+  const m = state.manual, opt = (on, ic, l) => `<button role="radio" aria-checked="${on}" class="${on ? 'on' : ''}" onclick="openOp('manual')">${icon(ic, 16)}${l}</button>`;
+  $('#ctx').innerHTML = `<div class="asg-seg ${m ? 'manual' : ''}" role="radiogroup" aria-label="Tipo de asignación">${opt(!m, 'bot', 'Asignación automática')}${opt(m, 'hand', 'Asignación manual')}</div>`;
   $('#status').innerHTML = statusHtml();
 }
 function statusHtml(extra = '') {
@@ -244,78 +238,47 @@ function openIssue(k) {
   openModal(head + body, size);
 }
 
-/* ---------- Entrada de llamadas y modo manual: se cambian desde su modal ----------
-   Entrada: se elige la vía, se puede dejar un comentario y se confirma. Modo manual: se activa
-   (con comentario opcional) o se desactiva. Se ve el efecto antes de confirmar, queda registro de los cambios de hoy
-   y el aviso de confirmación permite deshacer durante 8 s. */
-const ROUTES = {
-  smart: { l: 'Smart routing', d: 'Las llamadas se enrutan según reglas (VNO, tipo de ticket, especialista).',
-    fx: 'Las llamadas nuevas se enrutarán según las reglas de VNO, tipo de ticket y especialista.' },
-  general: { l: 'Cola general', d: 'Todas las llamadas entran a una sola cola y se reparten por orden de llegada.',
-    fx: 'Las llamadas nuevas entrarán a una sola cola y se repartirán por orden de llegada.' },
-};
-let op = { k: null, pick: null, reason: '' }, opSnap = null;
+/* ---------- Modo manual: se cambia desde su modal ----------
+   Se activa (con comentario opcional) o se desactiva. Se ve el efecto antes de confirmar, queda registro
+   de los cambios de hoy y el aviso de confirmación permite deshacer durante 8 s. */
+let op = { k: null, reason: '' }, opSnap = null;
 
 function opLogHtml(k) {
   const list = [...state.opLog[k]].sort((a, b) => b.at - a.at);
-  const what = e => k === 'routing' ? ROUTES[e.to].l : e.to ? 'Activado' : 'Desactivado';
+  const what = e => e.to ? 'Activado' : 'Desactivado';
   return `<section class="op-log"><h4>Cambios de hoy</h4>${list.length ? `<ul>${list.map(e => `<li>
     <span class="op-t">${sinceTxt(e.at)}</span><b>${what(e)}</b><span class="op-who">${e.who}${e.reason ? ' · ' + esc(e.reason) : ''}</span></li>`).join('')}</ul>`
     : '<p class="tk-none">Sin cambios hoy.</p>'}</section>`;
 }
-/* Comentario opcional (entrada de llamadas, modo manual y reasignación). Se guarda al escribir, sin re-dibujar. */
+/* Comentario opcional (modo manual y reasignación). Se guarda al escribir, sin re-dibujar. */
 const commentField = (id, val, set, ph) => `<div class="m-sec"><label class="label" for="${id}">Comentario <span class="opt">(opcional)</span></label>
   <textarea class="textarea" id="${id}" rows="2" maxlength="200" placeholder="${ph}" oninput="${set}=this.value">${esc(val)}</textarea></div>`;
 
-function openOp(k) { op = { k, pick: k === 'routing' ? state.routing : null, reason: '' }; renderOp(); }
+function openOp(k) { op = { k, reason: '' }; renderOp(); }
 function renderOp() {
   /* Al re-dibujar se devuelve el foco al mismo control (opción o motivo) */
   const a = document.activeElement, key = a && $('#modal').contains(a) && (a.getAttribute('onclick') || a.getAttribute('onchange'));
-  let html;
-  if (op.k === 'routing') {
-    const cur = state.routing, change = op.pick !== cur, to = ROUTES[op.pick];
-    html = mHead('Entrada de llamadas') + `
-      <div class="op-opts" role="radiogroup" aria-label="Vía de entrada de llamadas">${Object.entries(ROUTES).map(([id, r]) => `
-        <button class="op-opt ${op.pick === id ? 'sel' : ''}" role="radio" aria-checked="${op.pick === id}" onclick="op.pick='${id}';renderOp()">
-          <span class="op-radio" aria-hidden="true"></span><b>${r.l}</b>${id === cur ? '<span class="op-now">Activa</span>' : ''}
-          <span class="op-d">${r.d}</span></button>`).join('')}</div>
-      ${change ? `<div class="op-fx" role="note">${icon('info', 18)}<span><b>Al cambiar a ${to.l}:</b> ${to.fx} Las llamadas en curso no se cortan ni cambian de especialista.</span></div>
-        ${commentField('op-reason', op.reason, 'op.reason', 'Ej: el smart routing está respondiendo lento')}` : ''}
-      ${opLogHtml('routing')}
-      <div class="m-foot">${change
-        ? `<button class="btn-sec" onclick="closeModal()">Cancelar</button><button class="btn-pri" onclick="applyRouting()">${icon('fork', 17)}Cambiar a ${to.l}</button>`
-        : '<button class="btn-sec" onclick="closeModal()">Cerrar</button>'}</div>`;
-  } else {
-    const on = state.manual, autoDown = state.steps.some(x => !x.up), waiting = TICKETS.filter(isUnassigned).length;
-    html = mHead('Modo manual') + `
-      <div class="op-state ${on ? 'on' : ''}">${icon('hand', 24)}<div><b>${on ? 'Asignación manual' : 'Asignación automática'}</b>
-        <span>${on ? `${state.manualBy ? state.manualBy + (state.manualReason ? ' · ' + esc(state.manualReason) : '') : 'Los tickets en espera se asignan desde este dashboard.'}`
-          : 'La automatización asigna cada ticket nuevo a un especialista disponible.'}</span></div>
-        <span class="op-count"><b>${waiting}</b> en espera de asignar</span></div>
-      ${!on && autoDown ? `<div class="m-alert err" role="note">${icon('alert-c', 16)}La automatización está interrumpida: los tickets nuevos no se asignan solos. Se recomienda activar el modo manual.</div>` : ''}
-      ${on && autoDown ? `<div class="m-alert warn" role="note">${icon('alert', 16)}La automatización sigue interrumpida: si desactivas el modo manual, los tickets nuevos no se asignarán.</div>` : ''}
-      <div class="op-fx" role="note">${icon('info', 18)}<span>${on
-        ? '<b>Al desactivarlo:</b> la automatización vuelve a asignar los tickets nuevos. Los que se asignaron a mano se mantienen con su especialista.'
-        : '<b>Al activarlo:</b> se detiene la asignación automática. Los tickets nuevos quedan en <i>En espera de asignar</i> y cada uno se asigna con <i>Asignar</i>.'}</span></div>
-      ${on ? '' : commentField('op-reason', op.reason, 'op.reason', 'Ej: la automatización no está asignando tickets')}
-      ${opLogHtml('manual')}
-      <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cancelar</button>${on
-        ? `<button class="btn-pri" onclick="applyManual()">${icon('bot', 17)}Desactivar modo manual</button>`
-        : `<button class="btn-warn" onclick="applyManual()">${icon('hand', 17)}Activar modo manual</button>`}</div>`;
-  }
+  const on = state.manual, autoDown = state.steps.some(x => !x.up), waiting = TICKETS.filter(isUnassigned).length;
+  const html = mHead('Modo manual') + `
+    <div class="op-state ${on ? 'on' : ''}">${icon('hand', 24)}<div><b>${on ? 'Asignación manual' : 'Asignación automática'}</b>
+      <span>${on ? `${state.manualBy ? state.manualBy + (state.manualReason ? ' · ' + esc(state.manualReason) : '') : 'Los tickets en espera se asignan desde este dashboard.'}`
+        : 'La automatización asigna cada ticket nuevo a un especialista disponible.'}</span></div>
+      <span class="op-count"><b>${waiting}</b> en espera de asignar</span></div>
+    ${!on && autoDown ? `<div class="m-alert err" role="note">${icon('alert-c', 16)}La automatización está interrumpida: los tickets nuevos no se asignan solos. Se recomienda activar el modo manual.</div>` : ''}
+    ${on && autoDown ? `<div class="m-alert warn" role="note">${icon('alert', 16)}La automatización sigue interrumpida: si desactivas el modo manual, los tickets nuevos no se asignarán.</div>` : ''}
+    <div class="op-fx" role="note">${icon('info', 18)}<span>${on
+      ? '<b>Al desactivarlo:</b> la automatización vuelve a asignar los tickets nuevos. Los que se asignaron a mano se mantienen con su especialista.'
+      : '<b>Al activarlo:</b> se detiene la asignación automática. Los tickets nuevos quedan en <i>En espera de asignar</i> y cada uno se asigna con <i>Asignar</i>.'}</span></div>
+    ${on ? '' : commentField('op-reason', op.reason, 'op.reason', 'Ej: la automatización no está asignando tickets')}
+    ${opLogHtml('manual')}
+    <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cancelar</button>${on
+      ? `<button class="btn-pri" onclick="applyManual()">${icon('bot', 17)}Desactivar modo manual</button>`
+      : `<button class="btn-warn" onclick="applyManual()">${icon('hand', 17)}Activar modo manual</button>`}</div>`;
   openModal(html, 'sm');
   if (key) [...$('#modal').querySelectorAll('[onclick],[onchange]')].find(e => (e.getAttribute('onclick') || e.getAttribute('onchange')) === key)?.focus();
 }
-const opSnapshot = () => JSON.parse(JSON.stringify({ routing: state.routing, routingSince: state.routingSince, manual: state.manual,
+const opSnapshot = () => JSON.parse(JSON.stringify({ manual: state.manual,
   manualSince: state.manualSince, manualBy: state.manualBy, manualReason: state.manualReason, opLog: state.opLog }));
-function applyRouting() {
-  opSnap = opSnapshot();
-  const now = Date.now();
-  state.routing = op.pick; state.routingSince = now;
-  state.opLog.routing.push({ at: now, to: op.pick, who: 'Tú', reason: op.reason.trim() });
-  closeModal(); renderAll();
-  toast(`${icon('check-circle', 20, 'var(--success-400)')}<span>Entrada de llamadas: <b>${ROUTES[op.pick].l}</b></span><button class="toast-undo" onclick="undoOp()">Deshacer</button>`, 8000);
-}
 function applyManual() {
   opSnap = opSnapshot();
   const now = Date.now(), on = !state.manual;
@@ -839,9 +802,6 @@ function hideToast() { $('#toast').classList.remove('show'); }
 function renderDemo() {
   $('#demo').innerHTML = `<h5>Pasos de la automatización</h5>
     ${state.steps.map(s => `<label><input type="checkbox" ${s.up ? '' : 'checked'} onchange="toggleStep('${s.id}',this.checked)">Caída: ${s.name}</label>`).join('')}
-    <h5>Entrada de llamadas</h5>
-    <label><input type="radio" name="rt" ${state.routing === 'smart' ? 'checked' : ''} onchange="state.routing='smart';state.routingSince=Date.now();renderAll()">Smart routing</label>
-    <label><input type="radio" name="rt" ${state.routing === 'general' ? 'checked' : ''} onchange="state.routing='general';state.routingSince=Date.now();renderAll()">Cola general</label>
     <h5>Operación</h5>
     <label><input type="checkbox" ${state.manual ? 'checked' : ''} onchange="Object.assign(state,{manual:this.checked,manualSince:this.checked?Date.now():null,manualBy:null,manualReason:null});renderAll()">Modo manual activo</label>
     ${state.links.map((l, i) => `<label><input type="checkbox" ${l.up ? '' : 'checked'} onchange="setUp(state.links[${i}],!this.checked)">Caída: enlace ${l.name} (${l.role.toLowerCase()})</label>`).join('')}

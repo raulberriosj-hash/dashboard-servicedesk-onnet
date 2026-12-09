@@ -15,14 +15,11 @@ const slaFor = tipo => SLA_TIPO[tipo] || SLA_MIN;
 
 /* Estado operativo general */
 const state = {
-  routing: 'smart',      // 'smart' | 'general'  (entrada de llamadas)
-  routingSince: hoyA(8, 0),
   manual: false,         // modo manual activo
   manualSince: null, manualBy: null, manualReason: null,
-  /* Cambios de hoy en la entrada de llamadas y el modo manual (quién, cuándo y por qué).
+  /* Cambios de hoy en el modo manual (quién, cuándo y por qué).
      who = 'Tú' para los cambios hechos desde esta sesión */
   opLog: {
-    routing: [{ at: hoyA(8, 0), to: 'smart', who: 'Sistema', reason: 'Inicio de jornada' }],
     manual: [
       { at: hoyA(7, 52), to: true, who: 'Supervisor de turno', reason: 'Prueba' },
       { at: hoyA(8, 4), to: false, who: 'Supervisor de turno' },

@@ -132,17 +132,17 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .check.warn{background:var(--background-warning);border-color:var(--border-warning)}
 .check.warn .ck-state{color:var(--text-warning);font-weight:700}
 
-/* Contexto en la cabecera: entrada de llamadas (segmentado de solo lectura) y modo manual (chip) */
-.ctx-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
-.ctx-item{display:inline-flex;align-items:center;gap:8px;padding:4px 6px;margin:-4px -6px;border:0;border-radius:var(--radius-md);background:none}
-.ctx-item:hover{background:var(--background-tertiary)}
-.ctx-lbl{font-size:12.5px;color:var(--text-tertiary)}
-.segv{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-pill);background:var(--background-tertiary);border:1px solid var(--border-default)}
-.segv span{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--radius-pill);font-size:12px;font-weight:600;color:var(--text-tertiary)}
-.segv span.on{background:var(--background-primary);color:var(--text-primary);box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.segv span.on::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--corporate-500)}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:var(--radius-pill);border:1px solid var(--border-strong);background:var(--background-primary);color:var(--text-tertiary);font-size:12px;font-weight:600}
-.chip.on{background:var(--background-warning);border-color:var(--border-warning);color:var(--text-warning)}
+/* Cabecera: selector de asignación | separador | Modo TV (funciones distintas, separadas por una línea) */
+.ctx-bar{display:flex;align-items:center;gap:20px}
+.ctx-bar::after{content:"";width:1px;height:28px;background:var(--border-strong)}
+.header .ctx-bar+.tv-link{margin-left:-4px}
+/* Selector Automática / Manual: la opción activa va en blanco (automática) o ámbar (manual) */
+.asg-seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--radius-md);background:var(--background-tertiary);border:1px solid var(--border-default)}
+.asg-seg button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:1px solid transparent;border-radius:6px;background:none;color:var(--text-tertiary);font-size:13px;font-weight:600;cursor:pointer}
+.asg-seg button:hover:not(.on){color:var(--text-primary);background:var(--background-primary)}
+.asg-seg button.on{background:var(--background-primary);border-color:var(--border-strong);color:var(--text-primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.asg-seg.manual button.on{background:var(--background-warning);border-color:var(--border-warning);color:var(--text-warning)}
+.asg-seg button:focus-visible{outline:2px solid var(--blue-support-500);outline-offset:1px}
 
 /* Luz de estado: verde con pulso suave; roja parpadeando */
 .light{position:relative;flex-shrink:0;width:12px;height:12px;border-radius:50%;background:var(--success-500)}
@@ -442,15 +442,6 @@ code.err{display:block;font-family:var(--font-mono);font-size:12.5px;line-height
 .m-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
 
 /* ---------- Entrada de llamadas y modo manual ---------- */
-.op-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.op-opt{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"r t n" ". d d";align-items:center;gap:6px 10px;padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-strong);background:var(--background-primary);text-align:left;transition:border-color .15s,background-color .15s}
-.op-opt:hover{border-color:var(--blue-support-400)}
-.op-opt.sel{border:2px solid var(--blue-support-500);background:var(--blue-support-50);padding:13px 15px}
-.op-opt b{grid-area:t;font-size:16px}
-.op-radio{grid-area:r;width:18px;height:18px;border-radius:50%;border:2px solid var(--neutral-500);background:var(--background-primary)}
-.op-opt.sel .op-radio{border-color:var(--blue-support-500);box-shadow:inset 0 0 0 3px var(--background-primary);background:var(--blue-support-500)}
-.op-now{grid-area:n;font-size:12px;font-weight:700;padding:2px 10px;border-radius:var(--radius-pill);border:1px solid var(--border-success);color:var(--text-success);background:var(--background-primary)}
-.op-d{grid-area:d;font-size:13px;line-height:1.45;color:var(--text-secondary)}
 .op-fx{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-md);border:1px solid var(--border-info);background:var(--background-info);color:var(--text-primary);font-size:14px;line-height:1.45}
 .op-fx .ic{flex-shrink:0;margin-top:1px;color:var(--text-info)}
 .op-state{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-default);background:var(--background-secondary)}
@@ -468,7 +459,7 @@ code.err{display:block;font-family:var(--font-mono);font-size:12.5px;line-height
 .op-log li{display:grid;grid-template-columns:44px auto 1fr;align-items:baseline;gap:12px;font-size:14px}
 .op-t{color:var(--text-tertiary);font-variant-numeric:tabular-nums}
 .op-who{color:var(--text-secondary)}
-@media (max-width:560px){.op-opts{grid-template-columns:1fr}.op-state{flex-wrap:wrap}}
+@media (max-width:560px){.op-state{flex-wrap:wrap}}
 
 /* ---------- Detalle de ticket ---------- */
 .tk-head{align-items:flex-start;flex-wrap:nowrap}

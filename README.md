@@ -93,7 +93,7 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 
 ## Reglas de negocio que muestra la interfaz
 
-- **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* con dos alcances: la línea 800 (si cae, rojo: no entran llamadas) y el ingreso de llamadas (si el IVR cae, amarillo *Por línea directa*: las llamadas no pasan por el automatismo y se atienden en MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado: entrada de llamadas (Smart routing / Cola general) y modo manual, que se cambian desde su modal.
+- **Estado del servicio:** checklist con luz verde/roja para *Automatización* (resume los 7 pasos del flujo: Correo → RPA → Gateway → API Onnet Consulta → API Disponibilidad → Motor de asignación → API Onnet Asignación; si uno cae, queda *Interrumpida*), *IVR* con dos alcances: la línea 800 (si cae, rojo: no entran llamadas) y el ingreso de llamadas (si el IVR cae, amarillo *Por línea directa*: las llamadas no pasan por el automatismo y se atienden en MicroSIP), *Enlaces* (Movistar principal + GTD respaldo: si cae uno queda en amarillo —por respaldo / sin respaldo—, si caen ambos en rojo) y *Aplicaciones*. Al lado: modo manual, que se cambia desde su modal.
 - **Detalle de cada ítem:** al hacer clic en un ítem del estado del servicio se abre su modal. La cabecera lleva el estado y un resumen, por ejemplo "1 de 2 operativos".
   - **Automatización:** muestra el flujo como cajas conectadas en orden, una por paso, con su responsable (Onnet / Inelcom) y su estado. La caja del paso caído se pone roja y la conexión que sale de ella queda cortada. Si el flujo es más ancho que el modal, se desplaza de lado.
   - **Enlaces:** tabla con Movistar y GTD siempre a la vista: estado, latencia, desde cuándo y última verificación (`latency` y `since` en `data.js`).
@@ -123,11 +123,7 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 - **Detalle de una tasa de llamadas:** valor, si está dentro o fuera de la meta y qué mide, en una línea.
 - **Estado de especialistas:** arriba, cuántos están *Logueados* (todos menos los desconectados). Cada estado (disponibles, no disponibles, ocupados, desconectados) abre la lista de sus especialistas con el tiempo que llevan en ese estado ("12 min", "1 h 05 min"), del que lleva más al que lleva menos. En una llamada es lo que dura la llamada. El dato vendrá de U Contact; en el prototipo es `since` en `data.js`.
 - **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación permite dejar un comentario opcional (texto libre, hasta 200 caracteres), y el aviso de confirmación permite deshacer durante 8 s.
-- **Entrada de llamadas** (clic en el selector de la cabecera):
-  - Se elige la vía (*Smart routing* / *Cola general*). La activa lleva la etiqueta *Activa*.
-  - Al elegir la otra aparece qué va a pasar ("Las llamadas nuevas entrarán a una sola cola…; las llamadas en curso no se cortan") y un comentario opcional en texto libre.
-  - El botón dice exactamente lo que hace ("Cambiar a Cola general"). El aviso de confirmación permite deshacer durante 8 s.
-- **Modo manual** (clic en el chip de la cabecera, o desde los avisos):
+- **Modo manual** (selector *Asignación automática / Asignación manual* de la cabecera, separado de *Modo TV* por una línea vertical,, o desde los avisos). El selector muestra las dos opciones y marca la activa: blanca en automática, ámbar en manual. Pulsar cualquiera abre el modal; el cambio siempre se confirma ahí:
   - Muestra si la asignación es automática o manual, quién la activó y por qué, y cuántos tickets hay en espera.
   - **Activar:** explica que se detiene la asignación automática y permite dejar un comentario opcional. El botón es ámbar, igual que el aviso de modo manual.
   - **Desactivar:** explica que la automatización vuelve a asignar los nuevos y que los asignados a mano se mantienen. No pide comentario.
