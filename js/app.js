@@ -908,16 +908,13 @@ function tvTile(list, tipo, q) {
   const x = TV_LV[lv];
   /* Lo que más lleva: en espera = cuánto lleva sin asignar; asignados = cuánto lleva abierto */
   const max = n ? mmss(Math.max(...l.map(elapsed))) : '';
-  /* Nuevo es la prioridad: media fila, caja pintada y desglose por estado. Devuelto y Reaperturado, compactos y tenues. */
+  /* Nuevo es la prioridad: media fila y caja pintada. Devuelto y Reaperturado, en tono tenue. */
   const main = tipo === 'Nuevo';
-  const by = k => l.filter(t => slaLv(t) === k).length;
-  const bd = main && n ? `<span class="tvt-bd">${[['out', 'fuera de SLA', 'alert-c'], ['soon', 'por vencer', 'alert'], ['ok', 'en plazo', 'check-circle']]
-    .map(([k, txt, ic]) => `<span class="${by(k) ? '' : 'z'}">${icon(ic, 18)}<b>${by(k)}</b> ${txt}</span>`).join('')}</span>` : '';
   return `<button class="tvt ${lv} ${main ? 'strong main' : 'sec'}" data-tv="${q}-${tipo}" onclick="openTvList('${q}','${tipo}')"
       aria-label="${tipo}: ${n} ticket${n === 1 ? '' : 's'}, ${x.l.toLowerCase()}. Ver detalle">
     <b class="tvt-n">${n}</b>
     <div class="tvt-info"><span class="tvt-name">${icon(TIPO_IC[tipo], 26)}${tipo}</span><span class="tvt-st">${icon(x.i, 20)}${x.l}</span>
-      ${n ? `<span class="tvt-max">${q === 'wait' ? 'Mayor espera' : 'Mayor tiempo'} <b>${max}</b></span>` : ''}${bd}</div>
+      ${n ? `<span class="tvt-max">${q === 'wait' ? 'Mayor espera' : 'Mayor tiempo'} <b>${max}</b></span>` : ''}</div>
     <span class="tvt-call ${calls ? 'on' : ''}">${icon('phone', 16)}${calls}</span>
     <span class="tvt-more" aria-hidden="true">${icon('chevron', 16)}</span></button>`;
 }

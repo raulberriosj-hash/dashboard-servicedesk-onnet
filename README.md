@@ -73,8 +73,7 @@ De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las 
    - *Nuevo* es la prioridad y se distingue además del color:
      - Ocupa la mitad del ancho de la bandeja; *Devuelto* y *Reaperturado* se reparten la otra mitad.
      - Su caja va pintada completa con el color del estado; las otras dos van en tono tenue.
-     - Lleva un desglose propio: cuántos están fuera de SLA, por vencer y en plazo (los que están en 0 se atenúan).
-     - Todas las tarjetas usan la misma tipografía; *Devuelto* y *Reaperturado* muestran cantidad, estado y mayor tiempo.
+     - Todas las tarjetas usan la misma tipografía y muestran cantidad, estado y mayor tiempo.
    - El estado de cada tipo es el de su ticket más urgente:
      - *Sin tickets*: gris (la cantidad es 0).
      - *En plazo*: verde.

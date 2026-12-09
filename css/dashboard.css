@@ -648,14 +648,7 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tvt.strong.soon .tvt-st{border-color:var(--warning-800);background:rgba(255,255,255,.35);color:var(--warning-950)}
 .tvt.strong:not(.none) .tvt-call{border-color:#fff;background:#fff;color:var(--text-secondary)}
 .tvt.strong:not(.none) .tvt-call.on{color:var(--success-700)}
-/* Nuevo (principal): más ancho y con desglose; misma tipografía que las demás */
-.tvt-bd{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:18px;line-height:24px;font-weight:600;color:var(--text-secondary)}
-.tvt-bd>span{display:inline-flex;align-items:center;gap:6px}
-.tvt-bd b{font-size:18px;font-variant-numeric:tabular-nums}
-.tvt-bd .z{opacity:.55}
-.tvt.strong:is(.ok,.out) .tvt-bd{color:#fff}
-.tvt.strong.soon .tvt-bd{color:var(--warning-950)}
-/* Devuelto y Reaperturado (secundarias): compactas */
+.tvt.strong:is(.ok,.out) .tvt.strong.soon /* Devuelto y Reaperturado (secundarias): compactas */
 .tvt.sec{gap:20px;padding:12px 22px}
 .tvt.sec:is(.soon,.out){padding:11px 21px}
 
