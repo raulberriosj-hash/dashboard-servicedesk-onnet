@@ -100,9 +100,9 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 - **Orden por urgencia:** en espera, primero el que tiene una llamada esperando y luego el que lleva más tiempo; asignados, el que vence antes arriba, así que los fuera de SLA quedan primero.
 - **Reaperturado:** se usa una sola palabra, la del tipo que entrega Onnet. La etiqueta suma cuántas veces se reaperturó ("Reaperturado ×2"). El reloj visible vuelve a cero; la fecha de ingreso original se ve en el pie de la tarjeta ("Reaperturado 10:41 · Original 06/12 09:00") y en el detalle del ticket.
 - **Reaperturas reiteradas:** desde 3 reaperturas (`REOPEN_ALERT` en `app.js`) la tarjeta lleva el aviso "Reaperturado N veces · revisar el caso"; en TV, la etiqueta *Reaperturado ×N*.
-- **Reaperturas:** el detalle lista *Reapertura 1*, *Reapertura 2*… con la hora y quién tomó el ticket en cada una (la última marcada *Actual*), y al pie el ingreso original con su especialista (`occasions` en `data.js`). No es una línea de tiempo. La misma lista aparece al pasar el mouse por "Reaperturado hh:mm · Original…" en la tarjeta. Es independiente del historial de llamadas, porque un ticket puede tener varias llamadas sin reaperturarse.
+- **Reaperturas:** el detalle lista *Reapertura 1*, *Reapertura 2*… con la hora y quién tomó el ticket en cada una (la última marcada *Actual*; `occasions` en `data.js`). No es una línea de tiempo. La misma lista aparece al pasar el mouse por "Reaperturado hh:mm · Original…" en la tarjeta. Es independiente del historial de llamadas, porque un ticket puede tener varias llamadas sin reaperturarse.
 - **Historial:** tabla clásica a todo el ancho, pensada para más de 100 tickets al día (el prototipo genera 138 en `data.js`).
-  - Columnas: Ticket, Especialista, VNO, Tipo, Asignación, Duración, Cambio de estado, SLA y Cierre.
+  - Columnas: Ticket, Especialista, Ingreso (cierre menos duración), VNO, Tipo, Asignación, Duración, SLA y Cierre. Ingreso y Cierre llevan la fecha completa (dd/mm/aaaa hh:mm), porque el historial abarca más de un día. El tiempo de cambio de estado sigue en el detalle del ticket.
   - Se ordena por Ticket, Especialista, Duración o Cierre (por defecto, el cierre más reciente primero). Un segundo clic invierte el orden.
   - Se pagina de a 20 tickets (`HIST_PAGE` en `app.js`): anterior / siguiente, primera, última y las vecinas de la actual. El pie dice "Mostrando 1–20 de 138".
   - Cada fila abre el detalle del ticket.
@@ -117,18 +117,18 @@ Así una pantalla congelada no se confunde con una que está todo bien.
   - Dos secciones que aparecen siempre, con su contador: *Reaperturas* ("Sin reaperturas" si no tiene) y *Llamadas* ("Sin llamadas" si no tiene). En llamadas, el teléfono verde marca quién la atiende ahora; las anteriores van en gris. En el prototipo las anteriores son de ejemplo y coinciden con el tooltip del teléfono.
 - **Teléfono de la tarjeta:** verde con una llamada en curso, gris si ya terminó y rojo solo cuando el ticket está fuera de SLA (`phoneCls` en `app.js`).
 - **Detalle de una tasa de llamadas:** valor, si está dentro o fuera de la meta y qué mide, en una línea.
-- **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación exige elegir un motivo, y el aviso de confirmación permite deshacer durante 8 s.
+- **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación permite dejar un comentario opcional (texto libre, hasta 200 caracteres), y el aviso de confirmación permite deshacer durante 8 s.
 - **Entrada de llamadas** (clic en el selector de la cabecera):
   - Se elige la vía (*Smart routing* / *Cola general*). La activa lleva la etiqueta *Activa*.
-  - Al elegir la otra aparece qué va a pasar ("Las llamadas nuevas entrarán a una sola cola…; las llamadas en curso no se cortan") y un motivo obligatorio (`ROUTE_REASONS` en `app.js`).
+  - Al elegir la otra aparece qué va a pasar ("Las llamadas nuevas entrarán a una sola cola…; las llamadas en curso no se cortan") y un comentario opcional en texto libre.
   - El botón dice exactamente lo que hace ("Cambiar a Cola general"). El aviso de confirmación permite deshacer durante 8 s.
 - **Modo manual** (clic en el chip de la cabecera, o desde los avisos):
   - Muestra si la asignación es automática o manual, quién la activó y por qué, y cuántos tickets hay en espera.
-  - **Activar:** explica que se detiene la asignación automática y pide un motivo (`MANUAL_REASONS`). El botón es ámbar, igual que el aviso de modo manual.
-  - **Desactivar:** explica que la automatización vuelve a asignar los nuevos y que los asignados a mano se mantienen. No pide motivo.
+  - **Activar:** explica que se detiene la asignación automática y permite dejar un comentario opcional. El botón es ámbar, igual que el aviso de modo manual.
+  - **Desactivar:** explica que la automatización vuelve a asignar los nuevos y que los asignados a mano se mantienen. No pide comentario.
   - Si la automatización está interrumpida, lo recomienda al activar y advierte al desactivar.
   - El aviso rojo de *Automatización interrumpida* trae el botón *Activar modo manual*, y el aviso de modo manual trae *Ver o desactivar*.
-- **Cambios de hoy:** los dos modales listan cada cambio con hora, quién lo hizo y el motivo (`state.opLog` en `data.js`; los de esta sesión aparecen como "Tú").
+- **Cambios de hoy:** los dos modales listan cada cambio con hora, quién lo hizo y el comentario, si lo hay (`state.opLog` en `data.js`; los de esta sesión aparecen como "Tú").
 - **Pendiente con Onnet / Elvis:** que la API permita hacer estos cambios y quién tiene permiso para hacerlos. En el prototipo solo cambian el estado en pantalla.
 
 ## Pendiente

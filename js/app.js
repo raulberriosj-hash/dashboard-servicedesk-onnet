@@ -19,7 +19,11 @@ const ddmm = d => pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
 const timeStr = d => hhmm(d) + ':' + pad(d.getSeconds());
 /* "Desde": solo la hora si es de hoy; si no, día/mes y hora */
 const sinceTxt = ts => { const d = new Date(ts); return (d.toDateString() === new Date().toDateString() ? '' : ddmm(d) + ' ') + hhmm(d); };
+/* Fecha completa (historial): dd/mm/aaaa hh:mm */
+const fullTxt = ts => { const d = new Date(ts); return ddmm(d) + '/' + d.getFullYear() + ' ' + hhmm(d); };
 const byId = id => TICKETS.find(t => t.id === id);
+/* Texto escrito por el usuario dentro de HTML */
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const elapsed = t => Date.now() - t.start;
 const remaining = t => t.sla * MIN - elapsed(t);
@@ -146,7 +150,7 @@ function statusHtml(extra = '') {
 /* ---------- Modales del estado del servicio ----------
    Cabecera: título + resumen. Cuerpo: el detalle de lo monitoreado (flujo, tabla o checklist)
    y, si hay falla, responsable → qué falló. */
-const mHead = (title, sub) => `<div class="m-head"><div class="m-title"><h3>${title}</h3><span class="m-sub">${sub}</span></div>${closeBtn()}</div>`;
+const mHead = (title, sub = '') => `<div class="m-head"><div class="m-title"><h3>${title}</h3>${sub ? `<span class="m-sub">${sub}</span>` : ''}</div>${closeBtn()}</div>`;
 const stCell = (up, okTxt, downTxt, warn) => `<span class="stc ${up ? 'ok' : warn ? 'warn' : 'down'}">${icon(up ? 'check' : warn ? 'alert' : 'x', 16)}${up ? okTxt : downTxt}</span>`;
 
 /* IVR: los dos alcances en una tabla */
@@ -241,8 +245,8 @@ function openIssue(k) {
 }
 
 /* ---------- Entrada de llamadas y modo manual: se cambian desde su modal ----------
-   Entrada: se elige la vía, se indica el motivo y se confirma. Modo manual: se activa con motivo
-   o se desactiva. Se ve el efecto antes de confirmar, queda registro de los cambios de hoy
+   Entrada: se elige la vía, se puede dejar un comentario y se confirma. Modo manual: se activa
+   (con comentario opcional) o se desactiva. Se ve el efecto antes de confirmar, queda registro de los cambios de hoy
    y el aviso de confirmación permite deshacer durante 8 s. */
 const ROUTES = {
   smart: { l: 'Smart routing', d: 'Las llamadas se enrutan según reglas (VNO, tipo de ticket, especialista).',
@@ -250,19 +254,18 @@ const ROUTES = {
   general: { l: 'Cola general', d: 'Todas las llamadas entran a una sola cola y se reparten por orden de llegada.',
     fx: 'Las llamadas nuevas entrarán a una sola cola y se repartirán por orden de llegada.' },
 };
-const ROUTE_REASONS = ['Falla o lentitud del smart routing', 'Alta demanda de llamadas', 'Pocos especialistas disponibles', 'Indicación de supervisión', 'Otro'];
-const MANUAL_REASONS = ['Automatización interrumpida', 'Falla en aplicaciones', 'Falla de IVR o enlaces', 'Asignación automática con errores', 'Prueba', 'Otro'];
 let op = { k: null, pick: null, reason: '' }, opSnap = null;
 
 function opLogHtml(k) {
   const list = [...state.opLog[k]].sort((a, b) => b.at - a.at);
   const what = e => k === 'routing' ? ROUTES[e.to].l : e.to ? 'Activado' : 'Desactivado';
   return `<section class="op-log"><h4>Cambios de hoy</h4>${list.length ? `<ul>${list.map(e => `<li>
-    <span class="op-t">${sinceTxt(e.at)}</span><b>${what(e)}</b><span class="op-who">${e.who}${e.reason ? ' · ' + e.reason : ''}</span></li>`).join('')}</ul>`
+    <span class="op-t">${sinceTxt(e.at)}</span><b>${what(e)}</b><span class="op-who">${e.who}${e.reason ? ' · ' + esc(e.reason) : ''}</span></li>`).join('')}</ul>`
     : '<p class="tk-none">Sin cambios hoy.</p>'}</section>`;
 }
-const reasonSel = (list, label) => `<div class="m-sec"><label class="label" for="op-reason">${label}</label>
-  <select class="select" id="op-reason" onchange="op.reason=this.value;renderOp()"><option value="" disabled ${op.reason ? '' : 'selected'}>Selecciona un motivo</option>${list.map(r => `<option ${op.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
+/* Comentario opcional (entrada de llamadas, modo manual y reasignación). Se guarda al escribir, sin re-dibujar. */
+const commentField = (id, val, set, ph) => `<div class="m-sec"><label class="label" for="${id}">Comentario <span class="opt">(opcional)</span></label>
+  <textarea class="textarea" id="${id}" rows="2" maxlength="200" placeholder="${ph}" oninput="${set}=this.value">${esc(val)}</textarea></div>`;
 
 function openOp(k) { op = { k, pick: k === 'routing' ? state.routing : null, reason: '' }; renderOp(); }
 function renderOp() {
@@ -271,23 +274,22 @@ function renderOp() {
   let html;
   if (op.k === 'routing') {
     const cur = state.routing, change = op.pick !== cur, to = ROUTES[op.pick];
-    html = mHead('Entrada de llamadas', `${ROUTES[cur].l} · activa desde las ${sinceTxt(state.routingSince)}`) + `
+    html = mHead('Entrada de llamadas') + `
       <div class="op-opts" role="radiogroup" aria-label="Vía de entrada de llamadas">${Object.entries(ROUTES).map(([id, r]) => `
         <button class="op-opt ${op.pick === id ? 'sel' : ''}" role="radio" aria-checked="${op.pick === id}" onclick="op.pick='${id}';renderOp()">
           <span class="op-radio" aria-hidden="true"></span><b>${r.l}</b>${id === cur ? '<span class="op-now">Activa</span>' : ''}
           <span class="op-d">${r.d}</span></button>`).join('')}</div>
       ${change ? `<div class="op-fx" role="note">${icon('info', 18)}<span><b>Al cambiar a ${to.l}:</b> ${to.fx} Las llamadas en curso no se cortan ni cambian de especialista.</span></div>
-        ${reasonSel(ROUTE_REASONS, 'Motivo del cambio')}` : ''}
+        ${commentField('op-reason', op.reason, 'op.reason', 'Ej: el smart routing está respondiendo lento')}` : ''}
       ${opLogHtml('routing')}
       <div class="m-foot">${change
-        ? `<button class="btn-sec" onclick="closeModal()">Cancelar</button><button class="btn-pri" ${op.reason ? '' : 'disabled'} onclick="applyRouting()">${icon('fork', 17)}Cambiar a ${to.l}</button>`
+        ? `<button class="btn-sec" onclick="closeModal()">Cancelar</button><button class="btn-pri" onclick="applyRouting()">${icon('fork', 17)}Cambiar a ${to.l}</button>`
         : '<button class="btn-sec" onclick="closeModal()">Cerrar</button>'}</div>`;
   } else {
     const on = state.manual, autoDown = state.steps.some(x => !x.up), waiting = TICKETS.filter(isUnassigned).length;
-    const since = on && state.manualSince ? ` desde las ${hhmm(new Date(state.manualSince))}` : '';
-    html = mHead('Modo manual', on ? `Activo${since}` : 'Inactivo · la automatización asigna los tickets') + `
+    html = mHead('Modo manual') + `
       <div class="op-state ${on ? 'on' : ''}">${icon('hand', 24)}<div><b>${on ? 'Asignación manual' : 'Asignación automática'}</b>
-        <span>${on ? `${state.manualBy ? state.manualBy + (state.manualReason ? ' · ' + state.manualReason : '') : 'Los tickets en espera se asignan desde este dashboard.'}`
+        <span>${on ? `${state.manualBy ? state.manualBy + (state.manualReason ? ' · ' + esc(state.manualReason) : '') : 'Los tickets en espera se asignan desde este dashboard.'}`
           : 'La automatización asigna cada ticket nuevo a un especialista disponible.'}</span></div>
         <span class="op-count"><b>${waiting}</b> en espera de asignar</span></div>
       ${!on && autoDown ? `<div class="m-alert err" role="note">${icon('alert-c', 16)}La automatización está interrumpida: los tickets nuevos no se asignan solos. Se recomienda activar el modo manual.</div>` : ''}
@@ -295,11 +297,11 @@ function renderOp() {
       <div class="op-fx" role="note">${icon('info', 18)}<span>${on
         ? '<b>Al desactivarlo:</b> la automatización vuelve a asignar los tickets nuevos. Los que se asignaron a mano se mantienen con su especialista.'
         : '<b>Al activarlo:</b> se detiene la asignación automática. Los tickets nuevos quedan en <i>En espera de asignar</i> y cada uno se asigna con <i>Asignar</i>.'}</span></div>
-      ${on ? '' : reasonSel(MANUAL_REASONS, 'Motivo para activarlo')}
+      ${on ? '' : commentField('op-reason', op.reason, 'op.reason', 'Ej: la automatización no está asignando tickets')}
       ${opLogHtml('manual')}
       <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cancelar</button>${on
         ? `<button class="btn-pri" onclick="applyManual()">${icon('bot', 17)}Desactivar modo manual</button>`
-        : `<button class="btn-warn" ${op.reason ? '' : 'disabled'} onclick="applyManual()">${icon('hand', 17)}Activar modo manual</button>`}</div>`;
+        : `<button class="btn-warn" onclick="applyManual()">${icon('hand', 17)}Activar modo manual</button>`}</div>`;
   }
   openModal(html, 'sm');
   if (key) [...$('#modal').querySelectorAll('[onclick],[onchange]')].find(e => (e.getAttribute('onclick') || e.getAttribute('onchange')) === key)?.focus();
@@ -310,15 +312,15 @@ function applyRouting() {
   opSnap = opSnapshot();
   const now = Date.now();
   state.routing = op.pick; state.routingSince = now;
-  state.opLog.routing.push({ at: now, to: op.pick, who: 'Tú', reason: op.reason });
+  state.opLog.routing.push({ at: now, to: op.pick, who: 'Tú', reason: op.reason.trim() });
   closeModal(); renderAll();
   toast(`${icon('check-circle', 20, 'var(--success-400)')}<span>Entrada de llamadas: <b>${ROUTES[op.pick].l}</b></span><button class="toast-undo" onclick="undoOp()">Deshacer</button>`, 8000);
 }
 function applyManual() {
   opSnap = opSnapshot();
   const now = Date.now(), on = !state.manual;
-  Object.assign(state, on ? { manual: true, manualSince: now, manualBy: 'Tú', manualReason: op.reason } : { manual: false, manualSince: null, manualBy: null, manualReason: null });
-  state.opLog.manual.push({ at: now, to: on, who: 'Tú', reason: on ? op.reason : '' });
+  Object.assign(state, on ? { manual: true, manualSince: now, manualBy: 'Tú', manualReason: op.reason.trim() || null } : { manual: false, manualSince: null, manualBy: null, manualReason: null });
+  state.opLog.manual.push({ at: now, to: on, who: 'Tú', reason: on ? op.reason.trim() : '' });
   closeModal(); renderAll();
   toast(`${icon('check-circle', 20, 'var(--success-400)')}<span>Modo manual <b>${on ? 'activado' : 'desactivado'}</b></span><button class="toast-undo" onclick="undoOp()">Deshacer</button>`, 8000);
 }
@@ -422,11 +424,9 @@ function reopens(t) {
 }
 function reopenList(t, compact) {
   if (!t.reopenCount) return '';
-  const o = t.occasions?.[0];
   return `<ul class="reo ${compact ? 'compact' : ''}">${reopens(t).map(r => `<li class="${r.cur ? 'cur' : ''}">
     <span class="reo-h"><b>${r.l}</b>${r.cur ? '<span class="reo-now">Actual</span>' : ''}<span class="reo-t">${r.at ? sinceTxt(r.at) : ''}</span></span>
-    <span class="reo-p">${r.esp.length ? r.esp.join(', ') : 'Sin asignar'}</span></li>`).join('')}</ul>
-    ${o ? `<p class="reo-orig">Ingreso original ${sinceTxt(o.at)} · ${o.esp.join(', ')}</p>` : ''}`;
+    <span class="reo-p">${r.esp.length ? r.esp.join(', ') : 'Sin asignar'}</span></li>`).join('')}</ul>`;
 }
 
 /* Reapertura: el reloj visible se reinició; la fecha original queda guardada */
@@ -514,12 +514,15 @@ function clearHistFilters() {
 const HIST_PAGE = 20;
 let histSort = { k: 'closedAt', dir: -1 }, histPage = 0;
 const lastEsp = t => t.esp ? t.esp[t.esp.length - 1].n : '';
+/* Hora de ingreso de un ticket cerrado = cierre − duración */
+const histIn = t => t.closedAt - t.dur * 1000;
 const HIST_COLS = [
   { k: 'id', l: 'Ticket', v: t => t.id },
   { k: 'esp', l: 'Especialista', v: lastEsp },
+  { k: 'in', l: 'Ingreso', v: t => histIn(t), num: true },
   { l: 'VNO' }, { l: 'Tipo' }, { l: 'Asignación' },
   { k: 'dur', l: 'Duración', v: t => t.dur, num: true },
-  { l: 'Cambio de estado' }, { l: 'SLA' },
+  { l: 'SLA' },
   { k: 'closedAt', l: 'Cierre', v: t => t.closedAt, num: true },
 ];
 function sortHist(k) {
@@ -565,11 +568,11 @@ function renderHistory(reset) {
     : `<div class="dt-card"><table class="dt hist"><thead><tr>${HIST_COLS.map(th).join('')}</tr></thead><tbody>${page.map(t => `
       <tr onclick="openTicket('${t.id}')">
         <td><button class="t-id" onclick="event.stopPropagation();openTicket('${t.id}')">${t.id}</button></td>
-        <td>${lastEsp(t) || '—'}</td><td>${t.vno}</td><td>${t.tipo ? tipoTag(t.tipo, t.reopenCount) : ''}</td>
+        <td>${lastEsp(t) || '—'}</td><td class="num">${fullTxt(histIn(t))}</td><td>${t.vno}</td><td>${t.tipo ? tipoTag(t.tipo, t.reopenCount) : ''}</td>
         <td>${t.origen === 'API' ? 'Por API' : 'Manual'}</td>
         <td class="num"><b style="color:${t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)'}">${t.curso}</b></td>
-        <td>${t.change}</td><td>${slaTag(t.slaTag)}</td>
-        <td class="num">${sinceTxt(t.closedAt)}</td></tr>`).join('')}</tbody></table></div>
+        <td>${slaTag(t.slaTag)}</td>
+        <td class="num">${fullTxt(t.closedAt)}</td></tr>`).join('')}</tbody></table></div>
       <div class="h-foot"><span>Mostrando ${from + 1}–${from + page.length} de ${hist.length}</span>${pager(histPage, pages)}</div>`;
   $('#hist-count').textContent = filtered ? `${hist.length} de ${all.length}` : all.length;
   $('#hist-clear').hidden = !filtered;
@@ -585,7 +588,7 @@ function tkTime(t) {
   if (t.q === 'hist') {
     const c = t.slaTag === 'out' ? 'var(--error-600)' : 'var(--success-600)';
     return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: Math.min(100, t.dur / (slaFor(t.tipo) * 60) * 100), bc: c,
-      facts: [['Cerrado', sinceTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${slaFor(t.tipo)} min`]] };
+      facts: [['Ingresó', fullTxt(histIn(t))], ['Cerrado', fullTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${slaFor(t.tipo)} min`]] };
   }
   const out = isOut(t), wait = isUnassigned(t), curso = t.q === 'wait' && !wait, due = t.start + t.sla * MIN;
   const facts = [[t.originalAt ? 'Reaperturado' : t.tipo === 'Devuelto' ? 'Devuelto' : 'Ingresó', sinceTxt(t.start)], ['SLA', `${t.sla} min`], [Date.now() > due ? 'Venció' : 'Vence', sinceTxt(due)]];
@@ -646,7 +649,6 @@ let asg = { id: null, mode: 'reassign', pick: null, q: '', reason: '' };
 function openAssign(id, mode) { asg = { id, mode, pick: null, q: '', reason: '' }; renderAssign(); }
 /* Disponibles primero y, dentro de cada estado, el que tiene menos tickets */
 const SPEC_ORDER = { disponible: 0, ocupado: 1, no_disponible: 2, desconectado: 3 };
-const REASONS = ['Emergencia', 'Especialista no disponible / desconectado', 'Carga de trabajo', 'Error de asignación automática', 'Otro'];
 function keepFocus(sel) { setTimeout(() => { const i = $(sel); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }
 
 function renderAssign() {
@@ -680,10 +682,9 @@ function renderAssign() {
         ${icon('user-circle', 24, 'var(--text-secondary)')}<b>${s.name}${cur ? ' · actual' : ''}</b><span>Tickets actuales: <b>${s.tickets}</b></span>
         <span class="muted">${s.callMs ? 'En llamada: <b>' + mmss(s.callMs) + '</b>' : ''}</span>${stLabel(s)}</button>`;
     }).join('') || '<div class="empty">Sin especialistas con ese nombre.</div>'}</div>
-    ${reassign ? `<div class="m-sec"><label class="label" for="motivo">Motivo de reasignación</label>
-      <select class="select" id="motivo" required onchange="asg.reason=this.value;renderAssign()"><option value="" disabled ${asg.reason ? '' : 'selected'}>Selecciona un motivo</option>${REASONS.map(r => `<option ${asg.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>` : ''}
+    ${reassign ? commentField('motivo', asg.reason, 'asg.reason', 'Ej: el especialista se desconectó') : ''}
     <div class="m-foot"><button class="btn-sec" onclick="closeModal()">Cancelar</button>
-      <button class="btn-pri" ${asg.pick && (!reassign || asg.reason) ? '' : 'disabled'} onclick="confirmAssign()">${icon('check', 18)}${reassign ? 'Confirmar reasignación' : 'Asignar'}</button></div>`, 'sm');
+      <button class="btn-pri" ${asg.pick ? '' : 'disabled'} onclick="confirmAssign()">${icon('check', 18)}${reassign ? 'Confirmar reasignación' : 'Asignar'}</button></div>`, 'sm');
 }
 function randomPick() {
   const t = byId(asg.id), current = t.esp ? t.esp[t.esp.length - 1].n : null;
@@ -695,6 +696,7 @@ function confirmAssign() {
   const t = byId(asg.id), prev = t.esp ? t.esp[t.esp.length - 1].n : null;
   undoSnap = JSON.parse(JSON.stringify(t));
   t.esp = [{ n: asg.pick, m: 'ticket' }]; t.origen = 'manual';
+  if (asg.reason.trim()) t.asgNote = asg.reason.trim();   // viaja con la reasignación a la API
   if (t.q === 'wait') {
     t.q = 'asg'; t.st = undefined;
     if (t.call === 'waiting') { t.call = 'active'; t.esp.unshift({ n: asg.pick, m: 'call' }); }
