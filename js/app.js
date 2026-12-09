@@ -43,16 +43,15 @@ const isStale = () => Date.now() - state.lastUpdate > STALE_MS;
 
 /* ---------- Indicadores de tickets (danger: se pinta en rojo cuando es > 0) ---------- */
 const KPIS = [
-  { k: 'tpa', l: 'T. promedio de asignación', i: 'clock', c: 'var(--blue-support-500)', v: '4:30', d: 'Tiempo medio entre el ingreso del ticket y su asignación a un especialista (automática o manual), en la jornada.', f: t => t.q === 'asg' },
-  { k: 'sla', l: 'Tickets dentro de SLA', i: 'check-circle', c: 'var(--text-success)', v: '6', d: 'Tickets atendidos antes de que venza su SLA.', f: t => t.q === 'asg' && !isOut(t) },
-  { k: 'res', l: 'Tickets resueltos', i: 'file', c: 'var(--text-success)', v: '20', d: 'Tickets marcados como resueltos hoy.', f: t => t.q === 'hist' },
+  { k: 'tpa', l: 'Promedio de asignación', i: 'clock', c: 'var(--blue-support-500)', v: '4:30', d: 'Tiempo medio entre el ingreso del ticket y su asignación a un especialista (automática o manual), en la jornada.', f: t => t.q === 'asg' },
+  { k: 'ing', l: 'Tickets ingresados hoy', i: 'history', c: 'var(--blue-support-500)', v: '20', d: 'Total de tickets que entraron hoy por cualquier canal.', f: t => t.q !== 'hist' && t.q !== 'off' },
   { k: 'asg', l: 'Tickets asignados', i: 'user', c: 'var(--corporate-700)', v: '19', d: 'Tickets con especialista asignado. Distingue asignación por API y manual.', f: t => t.q === 'asg' || t.q === 'out' },
+  { k: 'res', l: 'Tickets resueltos', i: 'file', c: 'var(--text-success)', v: '20', d: 'Tickets marcados como resueltos hoy.', f: t => t.q === 'hist' },
+  { k: 'sla', l: 'Tickets dentro de SLA', i: 'check-circle', c: 'var(--text-success)', v: '6', d: 'Tickets atendidos antes de que venza su SLA.', f: t => t.q === 'asg' && !isOut(t) },
   { k: 'esc', l: 'Tickets escalados', i: 'share', c: 'var(--support-600)', v: '0', d: 'Tickets derivados a otro nivel de soporte.', f: () => false },
   { k: 'esp', l: 'En espera de asignar', i: 'timer', c: 'var(--text-warning)', v: () => TICKETS.filter(isUnassigned).length, d: 'Tickets que aún no tienen especialista.', f: isUnassigned, warn: callWaitingNow },
   { k: 'pce', l: 'Pendientes cambio de estado', i: 'alert', c: 'var(--warning-600)', v: () => TICKETS.filter(t => t.pendingChange).length, d: 'Tickets asignados cuyo estado no se ha actualizado en el plazo esperado.', f: t => t.pendingChange, warn: () => TICKETS.some(t => t.pendingChange) },
-  { k: 'ing', l: 'Tickets ingresados', i: 'history', c: 'var(--blue-support-500)', v: '20', d: 'Total de tickets que entraron hoy por cualquier canal.', f: t => t.q !== 'hist' && t.q !== 'off' },
   { k: 'fsla', l: 'Fuera de SLA', i: 'alert-c', c: 'var(--text-error)', v: () => TICKETS.filter(isLate).length, d: 'Tickets que superaron su SLA y siguen abiertos.', f: isLate, danger: true },
-  { k: 'cer', l: 'Tickets cerrados', i: 'inbox', c: 'var(--text-tertiary)', v: '138', d: 'Tickets cerrados en el período.', f: t => t.q === 'hist' },
 ];
 const val = x => typeof x.v === 'function' ? x.v() : x.v;
 
@@ -131,9 +130,9 @@ function renderStatus() {
     </button>`;
   $('#status').innerHTML = statusHtml();
 }
-function statusHtml() {
+function statusHtml(extra = '') {
   return `
-    <h2>Estado del servicio</h2>
+    <div class="card-h"><h2>${icon('server', 22, 'var(--icon-secondary)')}Estado del servicio</h2>${extra}</div>
     <div class="checks">${statusItems().map(i => `
       <button class="check ${i.level}" onclick="openIssue('${i.k}')" aria-label="${i.name}: ${i.stateTxt}${i.ok ? '' : '. Responsable: ' + i.resp.join(' y ')}">
         <span class="light" aria-hidden="true"></span>
@@ -585,11 +584,11 @@ const qState = t => t.q === 'hist' ? ['Cerrado', 't-curso'] : isLate(t) ? ['Fuer
 function tkTime(t) {
   if (t.q === 'hist') {
     const c = t.slaTag === 'out' ? 'var(--error-600)' : 'var(--success-600)';
-    return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: Math.min(100, t.dur / (SLA_MIN * 60) * 100), bc: c,
-      facts: [['Cerrado', sinceTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${SLA_MIN} min`]] };
+    return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: Math.min(100, t.dur / (slaFor(t.tipo) * 60) * 100), bc: c,
+      facts: [['Cerrado', sinceTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${slaFor(t.tipo)} min`]] };
   }
   const out = isOut(t), wait = isUnassigned(t), curso = t.q === 'wait' && !wait, due = t.start + t.sla * MIN;
-  const facts = [[t.originalAt ? 'Reaperturado' : 'Ingresó', sinceTxt(t.start)], ['SLA', `${t.sla} min`], [Date.now() > due ? 'Venció' : 'Vence', sinceTxt(due)]];
+  const facts = [[t.originalAt ? 'Reaperturado' : t.tipo === 'Devuelto' ? 'Devuelto' : 'Ingresó', sinceTxt(t.start)], ['SLA', `${t.sla} min`], [Date.now() > due ? 'Venció' : 'Vence', sinceTxt(due)]];
   if (out) return { l: 'Tiempo transcurrido', v: mmss(elapsed(t)), c: 'var(--text-error)', pct: 100, bc: 'var(--error-600)', facts };
   if (t.q === 'asg') return { l: 'Tiempo restante', v: mmss(remaining(t)), c: timeColor(t), pct: barPct(t), bc: timeColor(t), facts };
   if (curso) return { l: 'Tiempo en curso', v: mmss(elapsed(t)), c: 'var(--text-secondary)', pct: null, facts };
@@ -864,7 +863,7 @@ function toggleLoad(on) {
   for (let i = 0; i < 12; i++) {
     const wait = i % 2 === 0, spec = SPECS[(i * 3) % SPECS.length].name;
     TICKETS.push({ id: 'CS128' + (60 + i), _extra: true, q: wait ? 'wait' : 'asg', st: wait ? 'espera' : undefined, vno: vnos[i % 3], tipo: tipos[i % 3],
-      start: Date.now() - (0.5 + i * 0.6) * MIN, sla: SLA_MIN, call: 'none', ...(wait ? {} : { esp: [{ n: spec, m: 'ticket' }], origen: 'API' }) });
+      start: Date.now() - (0.5 + i * 0.6) * MIN, sla: slaFor(tipos[i % 3]), call: 'none', ...(wait ? {} : { esp: [{ n: spec, m: 'ticket' }], origen: 'API' }) });
   }
   renderAll();
 }
@@ -884,24 +883,22 @@ function toggleStep(id, down) { const s = state.steps.find(x => x.id === id); s.
    Se redibuja cada segundo (es de solo lectura: no hay foco que cuidar).
    ========================================================= */
 const TV_TIPOS = ['Nuevo', 'Devuelto', 'Reaperturado'];
-/* Tipos que no corren SLA una vez asignados (en la maqueta, Devuelto asignado = "Sin SLA"). Por confirmar con Onnet. */
-const TV_NO_SLA = { asg: ['Devuelto'] };
 /* Estado de un tipo = el de su ticket más urgente. Mismos cortes que el reloj de las tarjetas (timeColor). */
 const TV_LV = {
   ok:    { l: 'En plazo',        i: 'check-circle' },
-  half:  { l: 'Mitad del SLA',   i: 'clock' },
   soon:  { l: 'Pronto a vencer', i: 'alert' },
   out:   { l: 'Fuera de SLA',    i: 'alert-c' },
-  nosla: { l: 'Sin SLA',         i: 'clock' },
   none:  { l: 'Sin tickets',     i: 'check-circle' },
 };
-const LV_ORDER = ['ok', 'half', 'soon', 'out'];
-const slaLv = t => { const r = remaining(t) / (t.sla * MIN); return r < 0 ? 'out' : r < .25 ? 'soon' : r < .5 ? 'half' : 'ok'; };
+const LV_ORDER = ['ok', 'soon', 'out'];
+/* Pronto a vencer: queda menos de este porcentaje del SLA (10 min → últimos 2:30; Devuelto 20 min → últimos 5:00) */
+const TV_SOON = .25;
+const slaLv = t => { const r = remaining(t) / (t.sla * MIN); return r < 0 ? 'out' : r < TV_SOON ? 'soon' : 'ok'; };
 const TIPO_IC = { Nuevo: 'file', Devuelto: 'repeat', Reaperturado: 'rotate' };
 
 function tvTile(list, tipo, q) {
   const l = list.filter(t => t.tipo === tipo), n = l.length;
-  const lv = !n ? 'none' : TV_NO_SLA[q]?.includes(tipo) ? 'nosla'
+  const lv = !n ? 'none'
     : l.map(slaLv).reduce((a, b) => LV_ORDER.indexOf(b) > LV_ORDER.indexOf(a) ? b : a, 'ok');
   const calls = l.filter(t => callLive(t) || callWaitingOn(t)).length;
   const x = TV_LV[lv];
@@ -923,7 +920,6 @@ let mTv = null, tvBack = null;
 const tvList = (q, tipo) => TICKETS.filter(t => (q === 'wait' ? t.q === 'wait' : t.q === 'asg' || t.q === 'out') && t.tipo === tipo)
   .sort((a, b) => remaining(a) - remaining(b));
 function tvTime(t, q, tipo) {
-  if (TV_NO_SLA[q]?.includes(tipo)) return { l: 'Transcurrido', v: mmss(elapsed(t)), c: 'var(--text-secondary)' };
   const r = remaining(t);
   return r < 0 ? { l: 'Fuera de SLA hace', v: mmss(-r), c: 'var(--text-error)' } : { l: 'Vence en', v: mmss(r), c: timeColor(t) };
 }
@@ -942,7 +938,7 @@ function tvRows(q, tipo) {
 function openTvList(q, tipo) {
   const l = tvList(q, tipo);
   openModal(`<div class="m-head tk-head">${icon(TIPO_IC[tipo], 26, 'var(--blue-support-500)')}
-      <div class="tk-title"><h3>${tipo} <span class="count neutral">${l.length}</span></h3><p class="tvl-sub">${TV_Q[q]}${TV_NO_SLA[q]?.includes(tipo) ? ' · sin SLA' : ' · del más urgente al menos urgente'}</p></div>
+      <div class="tk-title"><h3>${tipo} <span class="count neutral">${l.length}</span></h3><p class="tvl-sub">${TV_Q[q]} · del más urgente al menos urgente</p></div>
       ${closeBtn()}</div>
     <div id="tv-rows">${tvRows(q, tipo)}</div>
     <div class="m-foot"><button class="btn-pri" onclick="closeModal()">Cerrar</button></div>`, 'sm', true);
@@ -971,24 +967,31 @@ function renderTV() {
   const live = TICKETS.filter(t => (t.q === 'wait' || t.q === 'asg' || t.q === 'out') && callLive(t)).length;
   const ns = RATES.find(r => r.l === 'Nivel de servicio'), nsBad = rateBad(ns);
   const cnt = k => SPECS.filter(x => x.st === k).length;
-  /* Métrica de las franjas: ícono + número grande + nombre */
-  const m = (ic, n, l, cls = '', color = 'var(--icon-secondary)', extra = '') =>
-    `<div class="tvm ${cls}"><b>${icon(ic, 30, color)}${n}${extra}</b><span>${l}</span></div>`;
+  const calls = CALLS.atendidas + CALLS.abandonadas;
   const f = document.activeElement?.dataset?.tv;
+  /* Cifra de las cards de especialistas y llamadas: ícono + número + nombre a la derecha */
+  const m = (ic, n, l, cls = '', color = 'var(--icon-secondary)') =>
+    `<div class="tvm ${cls}">${icon(ic, 30, color)}<b>${n}</b><span>${l}</span></div>`;
+  /* Jerarquía: el total va como contador junto al título (igual que en las bandejas) y
+     el nivel de servicio, que tiene meta, como aviso de estado a la derecha (igual que "N fuera de SLA") */
   $('#tv').innerHTML = `
-    <section class="card status">${statusHtml()}${stale ? `<span class="tv-pill err">${icon('alert-c', 18)}Sin datos desde las ${timeStr(new Date(state.lastUpdate))}</span>` : ''}</section>
-    <section class="card tvrow tvspecs"><h2>${icon('users', 28, 'var(--icon-secondary)')}Especialistas</h2>
-      ${m('user-circle', SPECS.length, 'En total')}
-      ${peopleDots()}
-      ${Object.entries(SPEC_STATES).map(([k, x]) => m(x.i, cnt(k), x.l, cnt(k) ? '' : 'zero', x.c)).join('')}</section>
-    <section class="card tvrow tvcalls"><h2>${icon('phone', 28, 'var(--icon-secondary)')}Llamadas · hoy</h2>
-      ${m('headset', live, 'En atención ahora')}
-      ${m('phone-in', cw.length, 'En espera', over ? 'warn' : '', over ? 'var(--warning-700)' : 'var(--icon-secondary)',
-        over ? `<small>${icon('alert', 18)}Sobre ${CALL_WAIT_S} s</small>` : '')}
-      ${m('check-circle', CALLS.atendidas, 'Atendidas')}
-      ${m('phone-missed', CALLS.abandonadas, 'Abandonadas')}
-      ${m('chart', ns.v.replace('%', ' %'), `Nivel de servicio (≤ ${CALL_WAIT_S} s)`, '', 'var(--icon-secondary)',
-        `<span class="tv-pill ${nsBad ? 'err' : 'ok'}">${icon(nsBad ? 'alert-c' : 'check-circle', 16)}${goalTxt(ns).replace('%', ' %')}</span>`)}</section>
+    <section class="card status">${statusHtml(stale ? `<span class="tv-pill err">${icon('alert-c', 18)}Sin datos desde las ${timeStr(new Date(state.lastUpdate))}</span>` : '')}</section>
+    <div class="tvduo">
+      <section class="card tvrow">
+        <div class="tvq-h"><h2>${icon('users', 28, 'var(--icon-secondary)')}Especialistas<span class="count neutral">${SPECS.length}</span></h2></div>
+        <div class="tvms">${Object.entries(SPEC_STATES).map(([k, x]) => m(x.i, cnt(k), x.l, cnt(k) ? '' : 'zero', x.c)).join('')}</div>
+      </section>
+      <section class="card tvrow">
+        <div class="tvq-h"><h2>${icon('phone', 28, 'var(--icon-secondary)')}Llamadas · hoy<span class="count neutral">${calls}</span></h2>
+          <span class="tv-pill ns ${nsBad ? 'err' : 'ok'}">${icon(nsBad ? 'alert-c' : 'check-circle', 20)}Nivel de servicio <b>${ns.v.replace('%', ' %')}</b></span></div>
+        <div class="tvms">
+          ${m('check-circle', CALLS.atendidas, 'Atendidas')}
+          ${m('phone-in', cw.length, 'En espera', over ? 'warn' : '', over ? 'var(--warning-700)' : 'var(--icon-secondary)')}
+          ${m('headset', live, 'En atención ahora')}
+          ${m('phone-missed', CALLS.abandonadas, 'Abandonadas')}
+        </div>
+      </section>
+    </div>
     ${tvQueue('Tickets en espera de asignar', 'timer', w, 'wait', cw.length
       ? `<span class="tv-pill warn">${icon('phone-in', 18)}${cw.length} llamada${cw.length > 1 ? 's' : ''} esperando</span>` : `<span class="tv-pill ok">${icon('check-circle', 18)}Sin llamadas en espera</span>`)}
     ${tvQueue('Tickets asignados', 'user', a, 'asg', `<span class="tv-pill ${late ? 'err' : 'ok'}">${icon(late ? 'alert-c' : 'check-circle', 18)}${late} fuera de SLA</span>`)}`;

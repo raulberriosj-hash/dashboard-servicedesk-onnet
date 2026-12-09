@@ -26,8 +26,8 @@ Luego abrir http://localhost:8765. La tipografía Inter se carga desde Google Fo
 
 Desde 1200 × 720 px, la pantalla principal calza completa en el alto de la ventana, sin desplazarse:
 1. Cabecera con la entrada de llamadas, el modo manual y el botón **Modo TV**.
-2. Estado del servicio en una línea.
-3. Los 10 indicadores en una fila.
+2. Estado del servicio, en una card igual a las demás (título con ícono y los cuatro ítems debajo).
+3. Los 9 indicadores en una fila, separados 16 px: promedio de asignación, ingresados hoy, asignados, resueltos, dentro de SLA, escalados, en espera de asignar, pendientes de cambio de estado y fuera de SLA.
 4. Tres columnas:
    - Tickets en espera.
    - Tickets asignados.
@@ -61,29 +61,25 @@ Para el TV de 50" del ServiceDesk se abre la misma página con `?tv=1` (http://l
 
 Es una pantalla de solo lectura y sigue la maqueta que envió jefatura: no lista tickets uno por uno, los **cuenta**. La arma `renderTV()` en `app.js` y se redibuja cada segundo.
 
-De arriba hacia abajo, sin título, hora ni leyenda:
-1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss".
-2. **Especialistas:** el total, un punto por persona con el color de su estado, y cuántos hay disponibles, no disponibles, ocupados y desconectados. Cada uno lleva su ícono.
-3. **Llamadas · hoy**, cada una con su ícono:
-   - *En atención ahora*, *Atendidas* y *Abandonadas*.
-   - *En espera*: cuántas llamadas esperan. Si alguna lleva más de 20 s (`CALL_WAIT_S` en `data.js`), se pinta ámbar con el aviso "Sobre 20 s".
-   - *Nivel de servicio* con su meta (≥ 90 %, atendidas antes de 20 s).
-4. **Tickets en espera de asignar** y **Tickets asignados**:
+De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las cards tienen esquinas de 24 px y por dentro se separan 16 px:
+1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss" en su cabecera.
+2. **Especialistas** y **Llamadas · hoy**, una al lado de la otra. Las cuatro cards de abajo se arman igual: título con su total como contador, un aviso de estado a la derecha cuando aplica y las cifras debajo.
+   - *Especialistas* lleva el total junto al título y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
+   - *Llamadas · hoy* lleva el total del día junto al título y, a la derecha, el *Nivel de servicio*: verde si cumple la meta (≥ 90 % atendidas antes de 20 s) y rojo si no. La meta no se escribe en pantalla.
+   - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra.
+3. **Tickets en espera de asignar** y **Tickets asignados**:
    - Cada bandeja lleva su total y tres indicadores, uno por tipo: *Nuevo*, *Devuelto* y *Reaperturado*, cada uno con su ícono.
    - Cada indicador muestra la cantidad grande, su estado de SLA y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
-   - El estado de cada tipo es el de su ticket más urgente, con los mismos cortes que el reloj de las tarjetas:
+   - El estado de cada tipo es el de su ticket más urgente:
+     - *Sin tickets*: gris (la cantidad es 0).
      - *En plazo*: verde.
-     - *Mitad del SLA*: ámbar, quedan menos del 50%.
-     - *Pronto a vencer*: rojo, quedan menos del 25%.
-     - *Fuera de SLA*: rojo.
-     - *Sin SLA*: azul. En la maqueta aplica a los Devueltos ya asignados (`TV_NO_SLA`, por confirmar).
-     - *Sin tickets*: gris.
+     - *Pronto a vencer*: amarillo, queda menos del 25 % del SLA (`TV_SOON` en `app.js`; con SLA de 10 min, los últimos 2:30; en un Devuelto, los últimos 5:00).
+     - *Fuera de SLA*: rojo, al menos un ticket con el SLA vencido.
    - Avisos en la cabecera de cada bandeja: "N llamadas esperando" / "Sin llamadas en espera" y "N fuera de SLA".
    - **Detalle (si se necesita):** al hacer clic en un indicador se abre la lista de los tickets que cuenta, del más urgente al menos urgente, con su VNO, especialista (en asignados), llamada y tiempo (vence en / fuera de SLA hace / transcurrido si no tiene SLA). Cada fila abre el detalle del ticket, con *Volver a la lista*. En TV no se puede asignar ni reasignar, y el resto de los modales (estado del servicio, especialistas) sigue desactivado.
 
 Por confirmar:
 - El tipo *Consulta* no está en la maqueta, así que no aparece en TV.
-- Si los Devueltos asignados de verdad no corren SLA.
 
 **Datos atrasados (escritorio y TV):** `state.lastUpdate` en `data.js` es la hora de la última respuesta de la API. Si pasan 30 s sin datos (`STALE_MS` en `app.js`):
 - Aparece el aviso rojo "Sin datos desde las hh:mm:ss".
@@ -99,13 +95,13 @@ Así una pantalla congelada no se confunde con una que está todo bien.
   - **Enlaces:** tabla con Movistar y GTD siempre a la vista: estado, latencia, desde cuándo y última verificación (`latency` y `since` en `data.js`).
   - **Aplicaciones:** checklist con aplicación, estado y última verificación. Las aplicaciones son **de ejemplo** ("Aplicación #1"…"#5" en `state.apps.list`): se reemplazan por las reales cuando se definan.
 - **Falla:** el modal agrega el **responsable de la falla (Onnet o Inelcom)** con lo que corresponde hacer y, en la automatización, el error reportado de cada paso caído. El responsable de cada paso, enlace y aplicación está en `resp` de `js/data.js`.
-- **SLA de 10 min.** Tiempo restante en verde sobre 50%, naranjo entre 25 y 50%, rojo bajo 25% o vencido (`timeColor` en `app.js`). El tiempo sin asignar de los tickets en espera usa la misma escala.
+- **SLA de 10 min; 20 min para los Devueltos.** Un ticket devuelto vuelve con el SLA reiniciado: los 20 min corren desde que se devuelve (`SLA_TIPO` en `data.js`; el detalle muestra la hora en que se devolvió). Tiempo restante en verde sobre 50%, naranjo entre 25 y 50%, rojo bajo 25% o vencido (`timeColor` en `app.js`). El tiempo sin asignar de los tickets en espera usa la misma escala.
 - **Fuera de SLA:** no hay una bandeja aparte. El ticket que pasa su SLA (`isLate`) se queda en su bandeja, en espera o asignados. Su tarjeta se pone roja y lleva la etiqueta "Fuera de SLA". La cabecera de la bandeja muestra cuántos hay, y el indicador *Fuera de SLA* los suma.
 - **Orden por urgencia:** en espera, primero el que tiene una llamada esperando y luego el que lleva más tiempo; asignados, el que vence antes arriba, así que los fuera de SLA quedan primero.
 - **Reaperturado:** se usa una sola palabra, la del tipo que entrega Onnet. La etiqueta suma cuántas veces se reaperturó ("Reaperturado ×2"). El reloj visible vuelve a cero; la fecha de ingreso original se ve en el pie de la tarjeta ("Reaperturado 10:41 · Original 06/12 09:00") y en el detalle del ticket.
 - **Reaperturas reiteradas:** desde 3 reaperturas (`REOPEN_ALERT` en `app.js`) la tarjeta lleva el aviso "Reaperturado N veces · revisar el caso"; en TV, la etiqueta *Reaperturado ×N*.
 - **Reaperturas:** el detalle lista *Reapertura 1*, *Reapertura 2*… con la hora y quién tomó el ticket en cada una (la última marcada *Actual*), y al pie el ingreso original con su especialista (`occasions` en `data.js`). No es una línea de tiempo. La misma lista aparece al pasar el mouse por "Reaperturado hh:mm · Original…" en la tarjeta. Es independiente del historial de llamadas, porque un ticket puede tener varias llamadas sin reaperturarse.
-- **Historial:** tabla clásica a todo el ancho, pensada para más de 100 tickets al día (el prototipo genera 138 en `data.js`, igual al KPI "Tickets cerrados").
+- **Historial:** tabla clásica a todo el ancho, pensada para más de 100 tickets al día (el prototipo genera 138 en `data.js`).
   - Columnas: Ticket, Especialista, VNO, Tipo, Asignación, Duración, Cambio de estado, SLA y Cierre.
   - Se ordena por Ticket, Especialista, Duración o Cierre (por defecto, el cierre más reciente primero). Un segundo clic invierte el orden.
   - Se pagina de a 20 tickets (`HIST_PAGE` en `app.js`): anterior / siguiente, primera, última y las vecinas de la actual. El pie dice "Mostrando 1–20 de 138".

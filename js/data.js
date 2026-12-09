@@ -9,6 +9,9 @@ const NOW0 = Date.now();
 /* Hora de hoy (para datos de ejemplo) */
 const hoyA = (h, m) => { const d = new Date(NOW0); d.setHours(h, m, 0, 0); return d.getTime(); };
 const SLA_MIN = 10;
+/* SLA por tipo. Un Devuelto vuelve a la bandeja con el SLA reiniciado: 20 min desde que se devuelve. */
+const SLA_TIPO = { Devuelto: 20 };
+const slaFor = tipo => SLA_TIPO[tipo] || SLA_MIN;
 
 /* Estado operativo general */
 const state = {
@@ -127,7 +130,7 @@ let TICKETS = [
   { id: 'CS12850', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 7.5 * MIN, sla: SLA_MIN, call: 'waiting', callSince: NOW0 - 42000, caller: '+56 9 8123 4471' },
   { id: 'CS12851', q: 'wait', st: 'espera', vno: 'Vtr', tipo: 'Reaperturado', start: NOW0 - 1.5 * MIN, sla: SLA_MIN, call: 'none', originalAt: yest.getTime(), reopenCount: 1,
     occasions: [{ at: yest.getTime(), esp: ['Santiago Torres'] }] },
-  { id: 'CS12852', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Devuelto', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Juan Ruiz', m: 'call' }], origen: 'API' },
+  { id: 'CS12852', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Devuelto', start: NOW0 - 6.6 * MIN, sla: slaFor('Devuelto'), call: 'active', esp: [{ n: 'Juan Ruiz', m: 'call' }], origen: 'API' },
   { id: 'CS12853', q: 'wait', st: 'curso', vno: 'Telefónica', tipo: 'Consulta', start: NOW0 - 6.6 * MIN, sla: SLA_MIN, call: 'ended', esp: [{ n: 'Felipe Ríos', m: 'call' }], origen: 'API' },
   // Asignados
   { id: 'CS12846', q: 'asg', vno: 'Vtr', tipo: 'Nuevo', start: NOW0 - 4.1 * MIN, sla: SLA_MIN, call: 'active', esp: [{ n: 'Camila Ruiz', m: 'call' }, { n: 'Camila Ruiz', m: 'ticket' }], origen: 'API', pendingChange: true },
@@ -159,7 +162,8 @@ let TICKETS = [
   const n0 = TICKETS.filter(t => t.q === 'hist').length;
   for (let i = 0; i < 138 - n0; i++) {
     const d = 180 + Math.floor(rnd() * 520), c = 60 + Math.floor(rnd() * 540);
-    TICKETS.push({ id: 'CS' + (12834 - i), q: 'hist', vno: pick(vnos), tipo: pick(tipos), slaTag: d > SLA_MIN * 60 ? 'out' : 'in',
+    const vno = pick(vnos), tipo = pick(tipos);
+    TICKETS.push({ id: 'CS' + (12834 - i), q: 'hist', vno, tipo, slaTag: d > slaFor(tipo) * 60 ? 'out' : 'in',
       curso: dur(d), dur: d, change: `${Math.floor(c / 60)} min ${String(c % 60).padStart(2, '0')} seg`,
       esp: [{ n: pick(SPECS).name, m: 'ticket' }], origen: rnd() < .8 ? 'API' : 'manual', call: rnd() < .7 ? 'ended' : 'none',
       closedAt: NOW0 - (21 + i * 3.5 + rnd() * 2) * MIN });
