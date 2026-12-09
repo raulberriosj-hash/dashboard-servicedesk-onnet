@@ -586,8 +586,7 @@ let mTk = null;
 const qState = t => t.q === 'hist' ? ['Cerrado', 't-curso'] : isLate(t) ? ['Fuera de SLA', 'sla-out'] : isUnassigned(t) ? ['En espera', 't-espera'] : t.q === 'wait' ? ['En curso', 't-curso'] : ['Asignado', 't-curso'];
 function tkTime(t) {
   if (t.q === 'hist') {
-    const c = t.slaTag === 'out' ? 'var(--error-600)' : 'var(--success-600)';
-    return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: Math.min(100, t.dur / (slaFor(t.tipo) * 60) * 100), bc: c,
+    return { l: 'Duración total', v: t.curso, c: t.slaTag === 'out' ? 'var(--text-error)' : 'var(--text-success)', pct: null,
       facts: [['Ingresó', fullTxt(histIn(t))], ['Cerrado', fullTxt(t.closedAt)], ['Cambio de estado', t.change], ['SLA', `${slaFor(t.tipo)} min`]] };
   }
   const out = isOut(t), wait = isUnassigned(t), curso = t.q === 'wait' && !wait, due = t.start + t.sla * MIN;
@@ -638,7 +637,7 @@ function openTicket(id) {
     <div class="m-foot">${TV ? (back ? `<button class="btn-sec" onclick="openTvList('${back.q}','${back.tipo}')">${icon('chevron', 15, '', 'style="transform:scaleX(-1)"')}Volver a la lista</button>` : '') + '<button class="btn-pri" onclick="closeModal()">Cerrar</button>'
       : `<button class="btn-sec" onclick="closeModal()">Cerrar</button>`}${TV || t.q === 'hist' ? '' : isUnassigned(t)
       ? `<button class="btn-pri" onclick="openAssign('${t.id}','assign')">${icon('user-plus', 17)}Asignar ticket</button>`
-      : `<button class="btn-pri" onclick="openAssign('${t.id}','reassign')">${icon('repeat', 17)}Reasignar</button>`}</div>`, 'sm', true);
+      : `<button class="btn-pri" onclick="openAssign('${t.id}','reassign')">${icon('repeat', 17)}Reasignar</button>`}</div>`, 'sm tk', true);
   mTk = t.id; tvBack = back;
 }
 
@@ -723,7 +722,9 @@ function highlight(id) {
 /* =========================================================
    ESPECIALISTAS + LLAMADAS
    ========================================================= */
-/* Logueados hoy: todos menos los desconectados (el total de la dotación no se muestra) */
+/* Logueados: todos menos los desconectados (el total de la dotación no se muestra) */
+/* Tiempo en el estado actual: "12 min" o "1 h 05 min" */
+const stTime = s => { const m = Math.max(0, Math.floor((Date.now() - s.since) / MIN)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
 const logged = () => SPECS.filter(s => s.st !== 'desconectado').length;
 const SPEC_STATES = {
   disponible:    { l: 'Disponibles',    i: 'users',   c: 'var(--text-success)',      cls: 't-green' },
@@ -734,7 +735,7 @@ const SPEC_STATES = {
 function renderSpecs() {
   const n = SPECS.length, cnt = k => SPECS.filter(s => s.st === k).length;
   const pct = Math.round((cnt('disponible') + cnt('ocupado')) / n * 100);
-  $('#specs').innerHTML = `<div class="metric-head"><div class="total"><span>Logueados hoy</span><b>${logged()}</b></div>
+  $('#specs').innerHTML = `<div class="metric-head"><div class="total"><span>Logueados</span><b>${logged()}</b></div>
       <div class="breakdown"><div class="meter-row"><span>Disponibilidad</span><b>${pct}%</b></div>${peopleDots()}</div></div>
     <div class="tiles four">${Object.entries(SPEC_STATES).map(([k, s]) => `<button class="tile compact" onclick="openSpecState('${k}')"><span class="lbl"><i class="pdot ${k}" aria-hidden="true"></i>${s.l}</span><span class="val">${cnt(k)}</span></button>`).join('')}</div>`;
 }
@@ -743,16 +744,17 @@ function peopleDots() {
   const keys = Object.keys(SPEC_STATES);
   const list = [...SPECS].sort((a, b) => keys.indexOf(a.st) - keys.indexOf(b.st));
   const label = keys.map(k => `${SPECS.filter(s => s.st === k).length} ${SPEC_STATES[k].l.toLowerCase()}`).join(', ');
-  return `<div class="pdots" role="img" aria-label="${label}">${list.map(s => `<i class="pdot ${s.st}" style="--c:${SPEC_STATES[s.st].c}" title="${s.name} · ${s.sub || SPEC_STATES[s.st].l.replace(/s$/, '')}"></i>`).join('')}</div>`;
+  return `<div class="pdots" role="img" aria-label="${label}">${list.map(s => `<i class="pdot ${s.st}" style="--c:${SPEC_STATES[s.st].c}" title="${s.name} · ${s.sub || SPEC_STATES[s.st].l.replace(/s$/, '')} · ${stTime(s)}"></i>`).join('')}</div>`;
 }
 function openSpecState(k) {
-  const s = SPEC_STATES[k], list = SPECS.filter(x => x.st === k);
+  /* Quien lleva más tiempo en el estado va primero */
+  const s = SPEC_STATES[k], list = SPECS.filter(x => x.st === k).sort((a, b) => a.since - b.since);
   const tag = x => k === 'disponible' ? `<span class="tag sla-in">${icon('check', 13)}Disponible</span>`
     : k === 'no_disponible' ? `<span class="tag" style="border-color:var(--border-warning);color:var(--text-warning)">${x.sub}</span>`
     : k === 'ocupado' ? `<span class="tag" style="border-color:var(--blue-support-400);color:var(--blue-support-500)">${icon(x.sub === 'En llamada' ? 'phone' : 'file', 13)}${x.sub}</span>`
     : `<span class="tag vno-tag">Desconectado</span>`;
   openModal(`<div class="m-head">${icon(s.i, 26, s.c)}<h3>Especialistas ${s.l.toLowerCase()}</h3>${closeBtn()}</div>
-    <div class="people">${list.map(x => `<div class="row">${icon('user', 18, s.c)}${x.name}<span class="muted" style="font-size:12px;margin-left:14px">Tickets actuales: ${x.tickets}</span>${tag(x)}</div>`).join('') || '<div class="empty">Sin especialistas en este estado.</div>'}</div>`, 'sm');
+    <div class="people">${list.map(x => `<div class="row">${icon('user', 18, s.c)}${x.name}<span class="muted" style="font-size:12px;margin-left:14px">Tickets actuales: ${x.tickets}</span>${tag(x)}<span class="sp-time" title="Tiempo en este estado">${icon('clock', 14)}${stTime(x)}</span></div>`).join('') || '<div class="empty">Sin especialistas en este estado.</div>'}</div>`, 'sm');
 }
 
 /* Una tasa cruza su umbral (min o max de data.js) */

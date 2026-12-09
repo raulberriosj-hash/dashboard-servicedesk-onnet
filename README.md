@@ -64,7 +64,7 @@ Es una pantalla de solo lectura y sigue la maqueta que envió jefatura: no lista
 De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las cards tienen esquinas de 24 px y por dentro se separan 16 px:
 1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss" en su cabecera.
 2. **Especialistas** y **Llamadas · hoy**, una al lado de la otra. Las cuatro cards de abajo se arman igual: título con su total como contador, un aviso de estado a la derecha cuando aplica y las cifras debajo.
-   - *Especialistas* lleva junto al título cuántos están **logueados hoy** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
+   - *Especialistas* lleva junto al título cuántos están **logueados** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
    - *Llamadas · hoy* lleva el total del día junto al título y, a la derecha, el *Nivel de servicio*: verde si cumple la meta (≥ 90 % atendidas antes de 20 s) y rojo si no. La meta no se escribe en pantalla.
    - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra.
 3. **Tickets en espera de asignar** y **Tickets asignados**, una al lado de la otra:
@@ -116,11 +116,12 @@ Así una pantalla congelada no se confunde con una que está todo bien.
 - **Detalle de ticket** (clic en el n° de ticket o en una fila del historial):
   - Cabecera: n° de ticket, VNO, estado (En espera / En curso / Asignado / Fuera de SLA / Cerrado) y tipo.
   - Avisos, solo si aplican: llamada esperando (con número y tiempo), fuera de SLA desde hh:mm, reaperturado 3+ veces, pendiente de cambio de estado.
-  - Tiempo contra el SLA, en vivo: el mismo reloj de la tarjeta (restante, sin asignar, en curso o transcurrido), barra de SLA, hora de ingreso o reapertura y hora en que vence o venció. En el historial: duración total, cierre y cambio de estado.
+  - Tiempo contra el SLA, en vivo: el mismo reloj de la tarjeta (restante, sin asignar, en curso o transcurrido), barra de SLA, hora de ingreso o reapertura y hora en que vence o venció. En el historial: duración total y, en una sola fila, ingreso, cierre, cambio de estado y SLA (sin barra). El detalle de ticket mide 780 px para que todo quepa; en pantallas angostas los datos bajan en varias líneas.
   - Especialista asignado y asignación (por API / manual).
   - Dos secciones que aparecen siempre, con su contador: *Reaperturas* ("Sin reaperturas" si no tiene) y *Llamadas* ("Sin llamadas" si no tiene). En llamadas, el teléfono verde marca quién la atiende ahora; las anteriores van en gris. En el prototipo las anteriores son de ejemplo y coinciden con el tooltip del teléfono.
 - **Teléfono de la tarjeta:** verde con una llamada en curso, gris si ya terminó y rojo solo cuando el ticket está fuera de SLA (`phoneCls` en `app.js`).
 - **Detalle de una tasa de llamadas:** valor, si está dentro o fuera de la meta y qué mide, en una línea.
+- **Estado de especialistas:** arriba, cuántos están *Logueados* (todos menos los desconectados). Cada estado (disponibles, no disponibles, ocupados, desconectados) abre la lista de sus especialistas con el tiempo que llevan en ese estado ("12 min", "1 h 05 min"), del que lleva más al que lleva menos. En una llamada es lo que dura la llamada. El dato vendrá de U Contact; en el prototipo es `since` en `data.js`.
 - **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación permite dejar un comentario opcional (texto libre, hasta 200 caracteres), y el aviso de confirmación permite deshacer durante 8 s.
 - **Entrada de llamadas** (clic en el selector de la cabecera):
   - Se elige la vía (*Smart routing* / *Cola general*). La activa lleva la etiqueta *Activa*.

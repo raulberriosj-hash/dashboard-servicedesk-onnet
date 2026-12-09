@@ -107,6 +107,13 @@ const SPECS = [
   { name: 'Fernanda Díaz',     st: 'disponible',    tickets: 1 },
   { name: 'Sebastián Núñez',   st: 'desconectado',  tickets: 0 },
 ];
+/* Desde cuándo está cada especialista en su estado actual (ejemplo; vendrá de U Contact).
+   En llamada = lo que lleva la llamada; el resto, minutos de ejemplo por estado. */
+const ST_MIN = { disponible: [2, 14], no_disponible: [6, 40], ocupado: [3, 22], desconectado: [50, 160] };
+SPECS.forEach((s, i) => {
+  const [a, b] = ST_MIN[s.st];
+  s.since = NOW0 - (s.callMs || (a + (i * 7) % (b - a)) * MIN);
+});
 
 const yest  = new Date(NOW0 - 24 * 60 * MIN); yest.setHours(15, 20, 0, 0);
 const yest2 = new Date(NOW0 - 24 * 60 * MIN); yest2.setHours(9, 42, 0, 0);
