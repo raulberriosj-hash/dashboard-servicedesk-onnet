@@ -130,7 +130,7 @@ function renderStatus() {
 }
 function statusHtml(extra = '') {
   return `
-    <div class="card-h"><h2>${icon('server', 22, 'var(--icon-secondary)')}Estado del servicio</h2>${extra}</div>
+    <div class="card-h"><h2>${icon('server', 22, 'var(--icon-secondary)')}Estado del servicio</h2>${extra}<span class="snd-slot">${alarmCtl()}</span></div>
     <div class="checks">${statusItems().map(i => `
       <button class="check ${i.level}" onclick="openIssue('${i.k}')" aria-label="${i.name}: ${i.stateTxt}${i.ok ? '' : '. Responsable: ' + i.resp.join(' y ')}">
         <span class="light" aria-hidden="true"></span>
@@ -140,6 +140,52 @@ function statusHtml(extra = '') {
       </button>`).join('')}
     </div>`;
 }
+
+/* ---------- Alerta sonora: falla en el Estado del servicio ----------
+   Cuando un componente cae (luz roja), suena una alarma sin pausas mientras siga caído, el ítem parpadea
+   y toda la pantalla parpadea con un marco rojo. "Silenciar alerta" apaga el sonido y el parpadeo
+   (el ítem queda rojo fijo) hasta que caiga otro componente.
+   El sonido siempre está activo: el dashboard lo enciende al cargar, sin botón para activarlo. Si el
+   navegador lo bloquea hasta que alguien toca la página, se enciende solo con el primer clic o tecla.
+   En el TV se evita configurando el navegador para permitir sonido automático en este sitio (ver README).
+   El sonido es una alarma de dos tonos. */
+let actx = null, alarmMuted = false, alarmDown = '', alarmLast = 0;
+const audioOn = () => actx?.state === 'running';
+function unlockAudio() {
+  try { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.onstatechange = () => { renderAlarmCtl(); alarmTick(); }; } } catch { return; }
+  if (actx.state !== 'running') actx.resume().catch(() => {});
+}
+['pointerdown', 'keydown'].forEach(e => document.addEventListener(e, unlockAudio, true));
+/* Un tono con ataque y caída cortos (sin clics) */
+function tone(t, type, f, len, vol, f2) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.linearRampToValueAtTime(f2, t + len);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .02);
+  g.gain.setValueAtTime(vol, t + len - .05); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + len + .01);
+}
+/* Alarma de dos tonos (Re5 / La4), sin pausas: el patrón dura ALARM_EVERY s y se encadena */
+const ALARM_EVERY = 1.2;
+function beep() { const t = actx.currentTime + .01; tone(t, 'triangle', 587, .58, .5); tone(t + .6, 'triangle', 440, .58, .5); }
+function alarmTick() {
+  const d = statusItems().filter(i => i.level === 'down').map(i => i.k).join();
+  if (d !== alarmDown) {
+    /* Si cae algo nuevo, la alerta vuelve a sonar aunque estuviera silenciada */
+    if (d.split(',').some(k => k && !alarmDown.split(',').includes(k))) { alarmMuted = false; alarmLast = 0; }
+    alarmDown = d; renderAlarmCtl();
+  }
+  /* Parpadeo (ítem y marco rojo de la pantalla) mientras haya una caída sin silenciar */
+  document.body.classList.toggle('alarm', !!d && !alarmMuted);
+  if (d && !alarmMuted && audioOn() && Date.now() - alarmLast >= ALARM_EVERY * 1000 - 60) { beep(); alarmLast = Date.now(); }
+}
+function toggleMute() { alarmMuted = !alarmMuted; alarmLast = 0; renderAlarmCtl(); alarmTick(); $('.snd-slot button')?.focus(); }
+function alarmCtl() {
+  const b = (cls, ic, txt, fn) => `<button class="snd ${cls}" data-tv="snd" onclick="${fn}">${icon(ic, 16)}${txt}</button>`;
+  /* Solo aparece durante una caída: el sonido siempre está activo, no hay botón para encenderlo */
+  if (!alarmDown) return '';
+  return alarmMuted ? b('', 'volume-x', 'Alerta silenciada · Reactivar', 'toggleMute()') : b('alert on', 'volume', 'Silenciar alerta', 'toggleMute()');
+}
+function renderAlarmCtl() { document.querySelectorAll('.snd-slot').forEach(el => { el.innerHTML = alarmCtl(); }); }
 
 /* ---------- Modales del estado del servicio ----------
    Cabecera: título + resumen. Cuerpo: el detalle de lo monitoreado (flujo, tabla o checklist)
@@ -685,27 +731,28 @@ function highlight(id) {
 /* =========================================================
    ESPECIALISTAS + LLAMADAS
    ========================================================= */
-/* Logueados: todos menos los desconectados (el total de la dotación no se muestra) */
+/* Logueados: todos menos los desconectados. Los desconectados no se muestran (ni el total de la dotación):
+   el estado de especialistas solo cuenta a quienes están en la operación. */
 /* Tiempo en el estado actual: "12 min" o "1 h 05 min" */
 const stTime = s => { const m = Math.max(0, Math.floor((Date.now() - s.since) / MIN)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)} min`; };
 const logged = () => SPECS.filter(s => s.st !== 'desconectado').length;
+const loggedList = () => SPECS.filter(s => s.st !== 'desconectado');
 const SPEC_STATES = {
   disponible:    { l: 'Disponibles',    i: 'users',   c: 'var(--text-success)',      cls: 't-green' },
   no_disponible: { l: 'No disponibles', i: 'pause',   c: 'var(--text-warning)',      cls: 't-amber' },
   ocupado:       { l: 'Ocupados',       i: 'monitor', c: 'var(--blue-support-500)',  cls: 't-blue' },
-  desconectado:  { l: 'Desconectados',  i: 'user-x',  c: 'var(--text-tertiary)',     cls: '' },
 };
 function renderSpecs() {
-  const n = SPECS.length, cnt = k => SPECS.filter(s => s.st === k).length;
+  const n = logged(), cnt = k => SPECS.filter(s => s.st === k).length;
   const pct = Math.round((cnt('disponible') + cnt('ocupado')) / n * 100);
   $('#specs').innerHTML = `<div class="metric-head"><div class="total"><span>Logueados</span><b>${logged()}</b></div>
       <div class="breakdown"><div class="meter-row"><span>Disponibilidad</span><b>${pct}%</b></div>${peopleDots()}</div></div>
-    <div class="tiles four">${Object.entries(SPEC_STATES).map(([k, s]) => `<button class="tile compact" onclick="openSpecState('${k}')"><span class="lbl"><i class="pdot ${k}" aria-hidden="true"></i>${s.l}</span><span class="val">${cnt(k)}</span></button>`).join('')}</div>`;
+    <div class="tiles three">${Object.entries(SPEC_STATES).map(([k, s]) => `<button class="tile compact" onclick="openSpecState('${k}')"><span class="lbl"><i class="pdot ${k}" aria-hidden="true"></i>${s.l}</span><span class="val">${cnt(k)}</span></button>`).join('')}</div>`;
 }
 /* Un punto por especialista, del color de su estado (mismo orden y color que las tarjetas de abajo) */
 function peopleDots() {
   const keys = Object.keys(SPEC_STATES);
-  const list = [...SPECS].sort((a, b) => keys.indexOf(a.st) - keys.indexOf(b.st));
+  const list = loggedList().sort((a, b) => keys.indexOf(a.st) - keys.indexOf(b.st));
   const label = keys.map(k => `${SPECS.filter(s => s.st === k).length} ${SPEC_STATES[k].l.toLowerCase()}`).join(', ');
   return `<div class="pdots" role="img" aria-label="${label}">${list.map(s => `<i class="pdot ${s.st}" style="--c:${SPEC_STATES[s.st].c}" title="${s.name} · ${s.sub || SPEC_STATES[s.st].l.replace(/s$/, '')} · ${stTime(s)}"></i>`).join('')}</div>`;
 }
@@ -722,6 +769,8 @@ function openSpecState(k) {
 
 /* Una tasa cruza su umbral (min o max de data.js) */
 const rateBad = r => { const n = parseFloat(String(r.v).replace(',', '.')); return (r.min != null && n < r.min) || (r.max != null && n > r.max); };
+/* Abandonadas se destacan solo cuando la tasa de abandono supera su meta (no por cada llamada abandonada) */
+const abandonBad = () => rateBad(RATES.find(r => r.l === 'Abandono'));
 /* =========================================================
    MÉTRICAS DE LLAMADAS
    Total del día + las cuatro tasas contra su meta. Solo números.
@@ -741,7 +790,7 @@ function renderCalls() {
       <div class="total"><span>Total de llamadas</span><b>${total}</b></div>
       <div class="cm-split">
         <span>${icon('check-circle', 16, 'var(--icon-success)')}<b>${CALLS.atendidas}</b> atendidas</span>
-        <span>${icon('phone-missed', 16, CALLS.abandonadas ? 'var(--icon-error)' : 'var(--icon-secondary)')}<b>${CALLS.abandonadas}</b> abandonada${CALLS.abandonadas === 1 ? '' : 's'}</span>
+        <span class="${abandonBad() ? 'bad' : ''}">${icon('phone-missed', 16, abandonBad() ? 'var(--icon-error)' : 'var(--icon-secondary)')}<b>${CALLS.abandonadas}</b> abandonada${CALLS.abandonadas === 1 ? '' : 's'}</span>
       </div>
     </div>
     <div class="cm-goals">${RATES.map(rate).join('')}</div>`;
@@ -936,7 +985,7 @@ function renderTV() {
   const cw = TICKETS.filter(callWaitingOn), cwMax = cw.length ? Math.max(...cw.map(t => Date.now() - t.callSince)) : 0;
   const over = cwMax > CALL_WAIT_S * 1000;
   const live = TICKETS.filter(t => (t.q === 'wait' || t.q === 'asg' || t.q === 'out') && callLive(t)).length;
-  const ns = RATES.find(r => r.l === 'Nivel de servicio'), nsBad = rateBad(ns);
+  const ns = RATES.find(r => r.l === 'Nivel de servicio'), nsBad = rateBad(ns), abBad = abandonBad();
   const cnt = k => SPECS.filter(x => x.st === k).length;
   const calls = CALLS.atendidas + CALLS.abandonadas;
   const f = document.activeElement?.dataset?.tv;
@@ -959,7 +1008,7 @@ function renderTV() {
           ${m('check-circle', CALLS.atendidas, 'Atendidas')}
           ${m('phone-in', cw.length, 'En espera', over ? 'warn' : '', over ? 'var(--warning-700)' : 'var(--icon-secondary)')}
           ${m('headset', live, 'En atención ahora')}
-          ${m('phone-missed', CALLS.abandonadas, 'Abandonadas')}
+          ${m('phone-missed', CALLS.abandonadas, 'Abandonadas', abBad ? 'bad' : '', abBad ? 'var(--error-600)' : 'var(--icon-secondary)')}
         </div>
       </section>
     </div>
@@ -1010,4 +1059,6 @@ function tick() {
 
 /* El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo.
    Los de ejemplo se pueden traer de vuelta desde Simular estados. */
-initHistFilters(); toggleOutSla(true); setInterval(tick, 1000);
+initHistFilters(); toggleOutSla(true); unlockAudio(); alarmTick(); setInterval(tick, 1000);
+/* La alerta revisa cada 250 ms para que la sirena se encadene sin pausas */
+setInterval(alarmTick, 250);

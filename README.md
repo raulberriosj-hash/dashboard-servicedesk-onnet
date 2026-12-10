@@ -62,17 +62,17 @@ Para el TV de 50" del ServiceDesk se abre la misma página con `?tv=1` (http://l
 Es una pantalla de solo lectura y sigue la maqueta que envió jefatura: no lista tickets uno por uno, los **cuenta**. La arma `renderTV()` en `app.js` y se redibuja cada segundo.
 
 De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las cards tienen esquinas de 24 px y por dentro se separan 16 px:
-1. **Estado del servicio:** igual que en escritorio. Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss" en su cabecera.
+1. **Estado del servicio:** igual que en escritorio, con su alerta sonora (ver *Alertas por nivel de importancia*). Si se cortan los datos, las luces pasan a gris y aparece "Sin datos desde las hh:mm:ss" en su cabecera.
 2. **Especialistas** y **Llamadas · hoy**, una al lado de la otra. Las cuatro cards de abajo se arman igual: título con su total como contador, un aviso de estado a la derecha cuando aplica y las cifras debajo.
-   - *Especialistas* lleva junto al título cuántos están **logueados** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles, ocupados y desconectados, cada uno con su ícono y color.
+   - *Especialistas* lleva junto al título cuántos están **logueados** (todos menos los desconectados; el total de la dotación no se muestra, también en escritorio) y cuántos hay disponibles, no disponibles y ocupados, cada uno con su ícono y color. Los desconectados no se muestran: están fuera de la operación.
    - *Llamadas · hoy* lleva el total del día junto al título y, a la derecha, el *Nivel de servicio*: verde si cumple la meta (≥ 90 % atendidas antes de 20 s) y rojo si no. La meta no se escribe en pantalla.
-   - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra.
+   - Cifras de llamadas: *Atendidas*, *En espera*, *En atención ahora* y *Abandonadas*. *En espera* se pinta ámbar si alguna llamada lleva más de 20 s (`CALL_WAIT_S` en `data.js`), sin texto extra. *Abandonadas* se pinta roja solo si la tasa de abandono supera su meta (hoy 5 %, en `RATES` de `data.js`), no por cada llamada abandonada.
 3. **Tickets en espera de asignar** y **Tickets asignados**, una al lado de la otra:
    - Cada bandeja lleva su total y tres indicadores, uno por tipo: *Nuevo*, *Devuelto* y *Reaperturado*, cada uno con su ícono.
    - Cada indicador muestra la cantidad grande, su estado de SLA, lo que más lleva (*Mayor espera* en la bandeja de espera, *Mayor tiempo* en asignados) y un contador con cuántos de esos tickets tienen llamada (verde si hay alguno).
    - *Nuevo* es la prioridad y se distingue además del color:
      - Va arriba, a todo el ancho de la bandeja; *Devuelto* y *Reaperturado* van abajo, una al lado de la otra. Las tres tarjetas tienen el mismo alto.
-     - Su caja va pintada completa con el color del estado; las otras dos van en tono tenue.
+     - Su caja usa el mismo color que las otras dos, pero más intenso: *Devuelto* y *Reaperturado* van con el tono 50 de su color (verde, amarillo o rojo) y *Nuevo* con el 200. El texto va siempre oscuro.
      - Todas las tarjetas usan la misma tipografía y muestran cantidad, estado y mayor tiempo.
    - El estado de cada tipo es el de su ticket más urgente:
      - *Sin tickets*: gris (la cantidad es 0).
@@ -84,6 +84,16 @@ De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las 
 
 Por confirmar:
 - El tipo *Consulta* no está en la maqueta, así que no aparece en TV.
+
+**Alertas por nivel de importancia (escritorio y TV):** cada indicador llama la atención según lo que pide, para que no todos tengan la misma intensidad.
+1. *Crítico* (rojo que parpadea y suena): un componente caído en *Estado del servicio*. El recuadro alterna entre rojo lleno y rojo claro, toda la pantalla parpadea con un marco rojo y suena una alarma sin pausas mientras siga caído. El parpadeo es de 1,25 por segundo, bajo el límite recomendado de 3 destellos por segundo. Un componente en amarillo (degradado) no parpadea ni suena.
+   - **Silenciar alerta** apaga el sonido y el parpadeo; el componente queda en rojo fijo. *Alerta silenciada · Reactivar* lo vuelve a encender. Si cae otro componente, la alerta vuelve sola.
+   - **El sonido está activo por defecto:** el dashboard lo enciende al cargar. No hay botón para activarlo. Ojo: por defecto los navegadores no dejan sonar nada hasta que alguien toca la página; en ese caso el sonido se enciende solo con el primer clic o tecla. Para que el TV suene desde que se abre, se configura su navegador una vez: en Chrome, abrirlo con `--autoplay-policy=no-user-gesture-required` (o la política `AutoplayAllowlist` con la dirección del dashboard); en Firefox, en los permisos del sitio, *Reproducción automática → Permitir audio y video*.
+   - **Sonido:** una alarma de dos tonos (Re y La alternados, sin pausas), elegida entre varias opciones (`beep` y `ALARM_EVERY` en `app.js`).
+2. *Alto* (rojo moderado, fijo): fuera de SLA, nivel de servicio bajo 90 % y abandono sobre la meta.
+3. *Atención* (ámbar suave): pronto a vencer y llamadas esperando más de 20 s.
+4. *Normal* (verde suave): en plazo.
+5. *Inactivo* (gris tenue): contadores en 0.
 
 **Datos atrasados (escritorio y TV):** `state.lastUpdate` en `data.js` es la hora de la última respuesta de la API. Si pasan 30 s sin datos (`STALE_MS` en `app.js`):
 - Aparece el aviso rojo "Sin datos desde las hh:mm:ss".
@@ -121,7 +131,7 @@ Así una pantalla congelada no se confunde con una que está todo bien.
   - Dos secciones que aparecen siempre, con su contador: *Reaperturas* ("Sin reaperturas" si no tiene) y *Llamadas* ("Sin llamadas" si no tiene). En llamadas, el teléfono verde marca quién la atiende ahora; las anteriores van en gris. En el prototipo las anteriores son de ejemplo y coinciden con el tooltip del teléfono.
 - **Teléfono de la tarjeta:** verde con una llamada en curso, gris si ya terminó y rojo solo cuando el ticket está fuera de SLA (`phoneCls` en `app.js`).
 - **Detalle de una tasa de llamadas:** valor, si está dentro o fuera de la meta y qué mide, en una línea.
-- **Estado de especialistas:** arriba, cuántos están *Logueados* (todos menos los desconectados). Cada estado (disponibles, no disponibles, ocupados, desconectados) abre la lista de sus especialistas con el tiempo que llevan en ese estado ("12 min", "1 h 05 min"), del que lleva más al que lleva menos. En una llamada es lo que dura la llamada. El dato vendrá de U Contact; en el prototipo es `since` en `data.js`.
+- **Estado de especialistas:** arriba, cuántos están *Logueados* (todos menos los desconectados). Los desconectados no se muestran (ni en los estados ni en los puntos), y la disponibilidad se calcula sobre los logueados. Cada estado (disponibles, no disponibles, ocupados) abre la lista de sus especialistas con el tiempo que llevan en ese estado ("12 min", "1 h 05 min"), del que lleva más al que lleva menos. En una llamada es lo que dura la llamada. El dato vendrá de U Contact; en el prototipo es `since` en `data.js`.
 - **Asignar / reasignar** está disponible en cada ticket abierto y en los detalles de ticket e indicador (no en el historial). Los especialistas disponibles aparecen primero, con menos tickets arriba. La reasignación permite dejar un comentario opcional (texto libre, hasta 200 caracteres), y el aviso de confirmación permite deshacer durante 8 s.
 - **Modo manual** (selector *Asignación automática / Asignación manual* de la cabecera, separado de *Modo TV* por una línea vertical,, o desde los avisos). El selector muestra las dos opciones y marca la activa: blanca en automática, ámbar en manual. Pulsar cualquiera abre el modal; el cambio siempre se confirma ahí:
   - Muestra si la asignación es automática o manual, quién la activó y por qué, y cuántos tickets hay en espera.

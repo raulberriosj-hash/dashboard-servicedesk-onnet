@@ -127,8 +127,27 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .check .ck-name{font-size:15px;line-height:20px}
 .check .ck-state{margin-left:auto;font-size:13px;font-weight:600;color:var(--text-tertiary);white-space:nowrap}
 .check .ck-resp{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding-left:24px}
-.check.down{background:var(--background-error);border-color:var(--border-error)}
-.check.down .ck-state{color:var(--text-error);font-weight:700}
+/* Caído: rojo fijo. Con la alarma sonando (body.alarm) además parpadea; al silenciar queda fijo */
+.check.down{background:var(--error-100);border-color:var(--error-600)}
+.alarm .check.down{animation:check-alarm .8s steps(1,end) infinite}
+/* Nivel crítico: el ítem caído alterna entre rojo lleno (texto blanco) y rojo claro, sin transición,
+   y toda la pantalla parpadea con un marco rojo. Va junto con la sirena. */
+@keyframes check-alarm{0%{background:var(--error-600);border-color:var(--error-800);color:#fff;box-shadow:0 0 0 4px rgba(222,36,36,.35)}50%{background:var(--error-100);border-color:var(--error-600);color:var(--error-800);box-shadow:none}}
+.check.down .ck-name{color:inherit}
+.alarm .check.down .light{background:#fff;box-shadow:0 0 0 2px var(--error-700)}
+body.alarm::after{content:"";position:fixed;inset:0;z-index:90;pointer-events:none;box-shadow:inset 0 0 0 8px var(--error-600),inset 0 0 60px 10px rgba(222,36,36,.45);animation:frame-alarm .8s steps(1,end) infinite}
+@keyframes frame-alarm{0%{opacity:1}50%{opacity:0}}
+.tv.alarm::after{box-shadow:inset 0 0 0 14px var(--error-600),inset 0 0 120px 20px rgba(222,36,36,.5)}
+@media (prefers-reduced-motion:reduce){.alarm .check.down,body.alarm::after{animation:none}}
+/* Botón de sonido de la alerta (en la cabecera de Estado del servicio) */
+.snd-slot{display:contents}
+.snd{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-md);border:1px solid var(--border-strong);background:var(--background-primary);color:var(--text-secondary);font-size:13px;font-weight:600;white-space:nowrap}
+.snd:hover{border-color:var(--blue-support-400);color:var(--text-primary)}
+.snd.alert{border-color:var(--error-500);color:var(--error-700)}
+.snd.alert.on{background:var(--error-600);border-color:var(--error-700);color:#fff}
+.tv .snd{height:44px;padding:0 18px;font-size:18px;border-radius:12px}
+.tv .snd .ic{width:22px;height:22px}
+.check.down .ck-state{color:inherit;font-weight:700}
 .check.warn{background:var(--background-warning);border-color:var(--border-warning)}
 .check.warn .ck-state{color:var(--text-warning);font-weight:700}
 
@@ -258,7 +277,6 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .pdot.disponible{background:var(--success-500)}
 .pdot.no_disponible{background:var(--warning-400)}
 .pdot.ocupado{background:var(--blue-support-500)}
-.pdot.desconectado{background:transparent;border:1.5px solid var(--neutral-400)}
 .tile .lbl .pdot{flex-shrink:0;width:10px;height:10px}
 /* ---------- Métricas de llamadas: total + tasas con meta ---------- */
 .cm-total{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px}
@@ -268,6 +286,7 @@ body.side-open .sidebar .toggle .ic{transform:rotate(180deg)}
 .cm-split{display:flex;flex-direction:column;gap:2px;padding-bottom:4px;font-size:13px;color:var(--text-secondary)}
 .cm-split span{display:inline-flex;align-items:center;gap:6px}
 .cm-split b{font-size:16px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.cm-split .bad,.cm-split .bad b{color:var(--text-error)}
 .cm-goals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .cm-goal{display:flex;flex-direction:column;padding:6px 12px 7px;border-radius:var(--radius-md);border:1px solid var(--border-default);background:var(--background-secondary);text-align:left;transition:border-color .15s}
 .cm-goal:hover{border-color:var(--blue-support-400)}
@@ -623,33 +642,35 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tvt-call{position:absolute;top:12px;right:14px;display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:var(--radius-pill);border:1px solid var(--border-strong);background:var(--background-primary);color:var(--text-tertiary);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 .tvt-call.on{border-color:var(--success-600);background:var(--success-600);color:#fff}
 /* Estado del tipo: tinte + borde; el rojo y el ámbar llevan borde de 2 px para verse desde lejos */
-.tvt.ok{border-color:var(--border-success);background:var(--background-success)}
-.tvt.ok .tvt-st{border-color:var(--border-success);color:var(--text-success)}
-.tvt.soon{border:2px solid var(--warning-500);background:var(--warning-100);padding:11px 27px}
-.tvt.soon .tvt-n{color:var(--warning-800)}
-.tvt.soon .tvt-st{border-color:var(--warning-500);color:var(--warning-900)}
-.tvt.out{border:2px solid var(--error-600);background:var(--background-error);padding:11px 27px}
-.tvt.out .tvt-n{color:var(--text-error)}
-.tvt.out .tvt-st{border-color:var(--error-600);background:var(--error-700);color:#fff}
+/* Colores por estado: Devuelto y Reaperturado usan el tono 50 de su color; Nuevo, el 200 (más abajo).
+   La diferencia entre tipos es solo la intensidad del relleno; el texto va siempre oscuro. */
+.tvt.ok{border:2px solid var(--success-300);background:var(--success-50);padding:11px 27px}
+.tvt.ok .tvt-st{border-color:var(--success-500);color:var(--success-800)}
+.tvt.soon{border:2px solid var(--warning-300);background:var(--warning-50);padding:11px 27px}
+.tvt.soon .tvt-n{color:var(--warning-700)}
+.tvt.soon .tvt-st{border-color:var(--warning-500);color:var(--warning-800)}
+.tvt.out{border:2px solid var(--error-300);background:var(--error-50);padding:11px 27px}
+.tvt.out .tvt-n{color:var(--error-700)}
+.tvt.out .tvt-st{border-color:var(--error-500);color:var(--error-700)}
 .tvt.none .tvt-n,.tvt.none .tvt-name{color:var(--text-tertiary)}
 .tvt.none .tvt-st{color:var(--text-tertiary)}
 .tvt-max{display:flex;align-items:baseline;gap:8px;font-size:18px;line-height:24px;font-weight:600;color:var(--text-secondary)}
 .tvt-max b{font-size:26px;line-height:28px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-primary)}
-.tvt.soon .tvt-max b{color:var(--warning-800)}
-.tvt.out .tvt-max b{color:var(--text-error)}
+.tvt.soon .tvt-max b{color:var(--warning-700)}
+.tvt.out .tvt-max b{color:var(--error-700)}
 /* Nuevo = prioridad: caja pintada completa. Devuelto y Reaperturado quedan en tono tenue. */
-.tvt.strong.ok{border:2px solid var(--success-800);background:var(--success-700);padding:11px 27px}
-.tvt.strong.soon{border:2px solid var(--warning-500);background:var(--warning-300);padding:11px 27px}
-.tvt.strong.out{border:2px solid var(--error-800);background:var(--error-600);padding:11px 27px}
-.tvt.strong:is(.ok,.out) :is(.tvt-n,.tvt-name,.tvt-name .ic,.tvt-max,.tvt-max b,.tvt-more){color:#fff}
-.tvt.strong:is(.ok,.out) .tvt-st{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.16);color:#fff}
-.tvt.strong.soon :is(.tvt-n,.tvt-name,.tvt-name .ic,.tvt-max,.tvt-max b,.tvt-more){color:var(--warning-950)}
-.tvt.strong.soon .tvt-st{border-color:var(--warning-800);background:rgba(255,255,255,.35);color:var(--warning-950)}
-.tvt.strong:not(.none) .tvt-call{border-color:#fff;background:#fff;color:var(--text-secondary)}
-.tvt.strong:not(.none) .tvt-call.on{color:var(--success-700)}
-.tvt.strong:is(.ok,.out) .tvt.strong.soon /* Devuelto y Reaperturado (secundarias): compactas */
+/* Nuevo (prioridad): mismo color que las otras dos, pero con el tono 200 de relleno */
+.tvt.strong.ok{border-color:var(--success-400);background:var(--success-200)}
+.tvt.strong.soon{border-color:var(--warning-400);background:var(--warning-200)}
+.tvt.strong.out{border-color:var(--error-400);background:var(--error-200)}
+.tvt.strong.ok :is(.tvt-n,.tvt-max b){color:var(--success-800)}
+.tvt.strong.soon :is(.tvt-n,.tvt-max b){color:var(--warning-800)}
+.tvt.strong.out :is(.tvt-n,.tvt-max b){color:var(--error-800)}
+.tvt.strong.soon .tvt-st{color:var(--warning-900)}
+.tvt.strong.out .tvt-st{color:var(--error-800)}
+/* Devuelto y Reaperturado (secundarias): compactas */
 .tvt.sec{gap:20px;padding:12px 22px}
-.tvt.sec:is(.soon,.out){padding:11px 21px}
+.tvt.sec:is(.ok,.soon,.out){padding:11px 21px}
 
 /* Franjas bajas: llamadas de hoy y especialistas */
 .tvduo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;flex-shrink:0}
@@ -665,6 +686,9 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .tvm.warn+.tvm{border-left-color:transparent}
 .tvm.warn b{color:var(--warning-800)}
 .tvm.zero b{color:var(--text-tertiary)}
+.tvm.bad{padding-left:16px;border-radius:12px;border-left-color:transparent;background:var(--error-50);box-shadow:inset 0 0 0 1px var(--error-300)}
+.tvm.bad+.tvm{border-left-color:transparent}
+.tvm.bad b{color:var(--error-700)}
 .tvm.zero .ic{opacity:.5}
 
 /* Historial: búsqueda y filtros */
