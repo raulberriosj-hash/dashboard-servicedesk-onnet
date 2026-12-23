@@ -711,6 +711,36 @@ div.tile:hover{border-color:var(--border-default);box-shadow:none}
 .dt.hist tbody tr:hover td{background:var(--blue-support-50)}
 .dt.hist .t-id{font-size:15px;line-height:20px}
 .dt .num{text-align:right}
+/* Pestañas: Dashboard y Especialistas comparten la página; se muestra una según el # de la dirección */
+body[data-view="spec"] .app>.screen,body[data-view="spec"] .app>.grid{display:none}
+.spec-view{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
+body:not([data-view="spec"]) .spec-view,.tv .spec-view{display:none}
+.st-note{font-size:13px;color:var(--text-tertiary)}
+.dt.st-table th{padding:10px 9px;font-size:13px}
+.dt.st-table th:first-child,.dt.st-table td:first-child{padding-left:16px}
+.dt.st-table th:last-child,.dt.st-table td:last-child{padding-right:16px}
+.dt.st-table td{padding:10px 9px;font-size:14px}
+.dt.st-table .sort-ic{font-size:11px}
+.dt.st-table .th-sort{gap:3px}
+.dt.st-table .tag{white-space:nowrap}
+.dt.st-table th .th-sort{white-space:normal;text-align:left;line-height:18px}
+.dt.st-table th.num .th-sort{justify-content:flex-end;text-align:right}
+.dt.st-table tbody tr:hover td{background:var(--background-secondary)}
+.dt.st-table td.live{color:var(--text-primary);font-weight:600}
+.dt.st-table tr.off td{color:var(--text-tertiary)}
+.dt.st-table tr.off td b{color:var(--text-secondary)}
+.dt.st-table tfoot td{background:var(--background-secondary);border-top:1px solid var(--border-strong)}
+.dt td b.st-venc{color:var(--text-error)}
+/* Avatar con iniciales, teñido según el estado */
+.st-who{display:flex;align-items:center;gap:8px}
+.st-av{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;letter-spacing:.02em}
+.st-av.disponible{background:var(--success-100);color:var(--success-800)}
+.st-av.ocupado{background:var(--blue-support-100);color:var(--blue-support-600)}
+.st-av.no_disponible{background:var(--warning-100);color:var(--warning-800)}
+.st-av.desconectado{background:var(--neutral-100);color:var(--neutral-500)}
+/* En pantallas angostas la tabla se desplaza a lo ancho; el nombre queda fijo a la izquierda */
+.dt.st-table :is(th,td):first-child{position:sticky;left:0;z-index:1;background:var(--background-primary)}
+.dt.st-table thead th:first-child,.dt.st-table tfoot td:first-child,.dt.st-table tbody tr:hover td:first-child{background:var(--background-secondary)}
 .th-sort{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;font:inherit;color:inherit}
 .th-sort:hover,.th-sort.on{color:var(--text-primary)}
 .sort-ic{font-size:12px;color:var(--text-tertiary)}

@@ -85,6 +85,15 @@ De arriba hacia abajo, sin título, hora ni leyenda. Entre cards hay 24 px, las 
 Por confirmar:
 - El tipo *Consulta* no está en la maqueta, así que no aparece en TV.
 
+**Pestaña Especialistas** (menú lateral, o `#especialistas` en la dirección): una tabla con el detalle del día de cada especialista, incluidos los desconectados. La arma `renderSpecTable()` en `app.js`.
+- Cada especialista lleva un avatar con sus iniciales, teñido según su estado (verde, azul, ámbar o gris).
+- Columnas: *Usuario* (con su anexo SIP debajo), *Estado* (la misma etiqueta que en el dashboard), *T. Disponible*, *T. Colación*, *T. en Datos*, *T. en Tickets*, *T. Break*, *T. Baño*, *T. Llamadas*, *T. Total* (suma de los anteriores), *Llamadas*, *Tickets* y *Vencidos*. Abajo va el total del equipo.
+- Los tiempos son acumulados de hoy. El tramo en curso se suma en vivo a la columna del estado actual, que va destacada (en llamada → T. Llamadas, ticket activo → T. en Tickets, almuerzo → T. Colación, pausa → T. Break). Capacitación no tiene columna propia.
+- Se ordena por cualquier columna; por defecto, por estado. Hay búsqueda por nombre o anexo y filtro por estado (*Logueados* deja fuera a los desconectados).
+- *Vencidos* va en rojo solo cuando es mayor que 0; el resto de las cifras va neutro. Los desconectados van en gris.
+- A 1440 px entra completa; en pantallas más angostas se desplaza a lo ancho con el nombre fijo a la izquierda.
+- Los datos son de ejemplo (`dia`, `anexo`, `llamadas`, `ticketsDia`, `vencidos` en `data.js`): vendrán de U Contact. Por confirmar qué mide *T. en Datos*.
+
 **Alertas por nivel de importancia (escritorio y TV):** cada indicador llama la atención según lo que pide, para que no todos tengan la misma intensidad.
 1. *Crítico* (rojo que parpadea y suena): un componente caído en *Estado del servicio*. El recuadro alterna entre rojo lleno y rojo claro, toda la pantalla parpadea con un marco rojo y suena una alarma sin pausas mientras siga caído. El parpadeo es de 1,25 por segundo, bajo el límite recomendado de 3 destellos por segundo. Un componente en amarillo (degradado) no parpadea ni suena.
    - **Silenciar alerta** apaga el sonido y el parpadeo; el componente queda en rojo fijo. *Alerta silenciada · Reactivar* lo vuelve a encender. Si cae otro componente, la alerta vuelve sola.

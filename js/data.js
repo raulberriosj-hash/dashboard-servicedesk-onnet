@@ -112,6 +112,19 @@ SPECS.forEach((s, i) => {
   s.since = NOW0 - (s.callMs || (a + (i * 7) % (b - a)) * MIN);
 });
 
+/* Detalle del día por especialista (pestaña Especialistas). Ejemplo: vendrá de U Contact.
+   anexo = extensión SIP · dia = segundos acumulados hoy en cada estado, sin contar el tramo actual
+   (ese se suma en vivo desde `since`) · llamadas / tickets atendidos hoy · vencidos = tickets que se le vencieron.
+   Los desconectados van en cero. */
+let SEED = 7;
+const rnd = (min, max) => { SEED = (SEED * 9301 + 49297) % 233280; return Math.round(min + SEED / 233280 * (max - min)); };
+SPECS.forEach((s, i) => {
+  s.anexo = 'SIP/' + (5081 + i);
+  const off = s.st === 'desconectado', m = (a, b) => off ? 0 : rnd(a * 60, b * 60);
+  s.dia = { disp: m(10, 70), col: off || rnd(0, 1) ? m(25, 50) : 0, datos: m(3, 15), tick: m(5, 40), brk: m(4, 18), bano: m(3, 14), llam: m(20, 110) };
+  s.llamadas = off ? 0 : rnd(8, 34); s.ticketsDia = off ? 0 : rnd(6, 30); s.vencidos = off ? 0 : [0, 0, 0, 0, 1, 2][rnd(0, 5)];
+});
+
 const yest  = new Date(NOW0 - 24 * 60 * MIN); yest.setHours(15, 20, 0, 0);
 const yest2 = new Date(NOW0 - 24 * 60 * MIN); yest2.setHours(9, 42, 0, 0);
 const HORA = 60 * MIN;

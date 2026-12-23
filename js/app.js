@@ -756,16 +756,89 @@ function peopleDots() {
   const label = keys.map(k => `${SPECS.filter(s => s.st === k).length} ${SPEC_STATES[k].l.toLowerCase()}`).join(', ');
   return `<div class="pdots" role="img" aria-label="${label}">${list.map(s => `<i class="pdot ${s.st}" style="--c:${SPEC_STATES[s.st].c}" title="${s.name} · ${s.sub || SPEC_STATES[s.st].l.replace(/s$/, '')} · ${stTime(s)}"></i>`).join('')}</div>`;
 }
+/* Etiqueta del estado de un especialista (modal de estado y pestaña Especialistas) */
+const specTag = x => x.st === 'disponible' ? `<span class="tag sla-in">${icon('check', 13)}Disponible</span>`
+  : x.st === 'no_disponible' ? `<span class="tag" style="border-color:var(--border-warning);color:var(--text-warning)">${icon('pause', 13)}${x.sub}</span>`
+  : x.st === 'ocupado' ? `<span class="tag" style="border-color:var(--blue-support-400);color:var(--blue-support-500)">${icon(x.sub === 'En llamada' ? 'phone' : 'file', 13)}${x.sub}</span>`
+  : `<span class="tag vno-tag">Desconectado</span>`;
 function openSpecState(k) {
   /* Quien lleva más tiempo en el estado va primero */
-  const s = SPEC_STATES[k], list = SPECS.filter(x => x.st === k).sort((a, b) => a.since - b.since);
-  const tag = x => k === 'disponible' ? `<span class="tag sla-in">${icon('check', 13)}Disponible</span>`
-    : k === 'no_disponible' ? `<span class="tag" style="border-color:var(--border-warning);color:var(--text-warning)">${x.sub}</span>`
-    : k === 'ocupado' ? `<span class="tag" style="border-color:var(--blue-support-400);color:var(--blue-support-500)">${icon(x.sub === 'En llamada' ? 'phone' : 'file', 13)}${x.sub}</span>`
-    : `<span class="tag vno-tag">Desconectado</span>`;
+  const s = SPEC_STATES[k], list = SPECS.filter(x => x.st === k).sort((a, b) => a.since - b.since), tag = specTag;
   openModal(`<div class="m-head">${icon(s.i, 26, s.c)}<h3>Especialistas ${s.l.toLowerCase()}</h3>${closeBtn()}</div>
     <div class="people">${list.map(x => `<div class="row">${icon('user', 18, s.c)}${x.name}<span class="muted" style="font-size:12px;margin-left:14px">Tickets actuales: ${x.tickets}</span>${tag(x)}<span class="sp-time" title="Tiempo en este estado">${icon('clock', 14)}${stTime(x)}</span></div>`).join('') || '<div class="empty">Sin especialistas en este estado.</div>'}</div>`, 'sm');
 }
+
+/* =========================================================
+   PESTAÑA ESPECIALISTAS (#especialistas)
+   Tabla con los tiempos del día de cada especialista (todos, también los desconectados).
+   El tramo en curso se suma en vivo a la columna de su estado actual. Ordenable por columna,
+   con búsqueda por nombre o anexo y filtro por estado; abajo, el total del equipo.
+   ========================================================= */
+/* Columna de tiempo a la que suma el estado actual (Capacitación no tiene columna propia) */
+const ST_COL = s => s.st === 'disponible' ? 'disp' : s.st === 'ocupado' ? (s.sub === 'En llamada' ? 'llam' : 'tick')
+  : s.st === 'no_disponible' ? ({ Almuerzo: 'col', Pausa: 'brk', Baño: 'bano' }[s.sub] || null) : null;
+const T_COLS = [['disp', 'T. Disponible'], ['col', 'T. Colación'], ['datos', 'T. en Datos'], ['tick', 'T. en Tickets'], ['brk', 'T. Break'], ['bano', 'T. Baño'], ['llam', 'T. Llamadas']];
+const initials = n => n.split(' ').map(w => w[0]).slice(0, 2).join('');
+const stSecs = (s, k) => s.dia[k] + (ST_COL(s) === k ? Math.max(0, Math.floor((Date.now() - s.since) / 1000)) : 0);
+const stTotal = s => T_COLS.reduce((n, [k]) => n + stSecs(s, k), 0);
+/* 28:30 · 1:05:15 · 0:00 */
+const hms = sec => { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = pad(sec % 60); return h ? `${h}:${pad(m)}:${ss}` : `${m}:${ss}`; };
+const ST_TABLE = [
+  { k: 'name', l: 'Usuario', v: s => s.name },   /* el anexo va bajo el nombre */
+  { k: 'st', l: 'Estado', v: s => SPEC_ORDER[s.st] * 10 + (s.sub === 'En llamada' ? 0 : 1) },
+  ...T_COLS.map(([k, l]) => ({ k, l, v: s => stSecs(s, k), num: true, t: true })),
+  { k: 'total', l: 'T. Total', v: stTotal, num: true, t: true, strong: true },
+  { k: 'llamadas', l: 'Llamadas', v: s => s.llamadas, num: true },
+  { k: 'ticketsDia', l: 'Tickets', v: s => s.ticketsDia, num: true },
+  { k: 'vencidos', l: 'Vencidos', v: s => s.vencidos, num: true },
+];
+let stSort = { k: 'st', dir: 1 };
+function initSpecFilters() {
+  $('#st-filters').innerHTML = `
+    <div class="search h-search"><input id="st-q" type="search" aria-label="Buscar especialista" placeholder="Buscar por nombre o anexo" oninput="renderSpecTable()"></div>
+    <label class="h-sel"><span>Estado</span><select class="select" id="st-st" onchange="renderSpecTable()">
+      <option value="all">Todos</option><option value="logged">Logueados</option>${[...Object.entries(SPEC_STATES), ['desconectado', { l: 'Desconectados' }]].map(([k, x]) => `<option value="${k}">${x.l}</option>`).join('')}</select></label>`;
+}
+function sortSpecs(k) {
+  const c = ST_TABLE.find(x => x.k === k);
+  stSort = stSort.k === k ? { k, dir: -stSort.dir } : { k, dir: c.num ? -1 : 1 };
+  renderSpecTable(); document.querySelector(`[data-ssort="${k}"]`)?.focus();
+}
+function renderSpecTable() {
+  const q = ($('#st-q')?.value || '').trim().toLowerCase(), f = $('#st-st')?.value || 'all';
+  const col = ST_TABLE.find(c => c.k === stSort.k);
+  const list = SPECS.filter(s => (!q || (s.name + ' ' + s.anexo).toLowerCase().includes(q))
+      && (f === 'all' || (f === 'logged' ? s.st !== 'desconectado' : s.st === f)))
+    .sort((a, b) => { const x = col.v(a), y = col.v(b); return ((x > y ? 1 : x < y ? -1 : 0) * stSort.dir) || a.name.localeCompare(b.name); });
+  const th = c => `<th class="${c.num ? 'num' : ''}" aria-sort="${stSort.k === c.k ? (stSort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="th-sort ${stSort.k === c.k ? 'on' : ''}" data-ssort="${c.k}" onclick="sortSpecs('${c.k}')">${c.l}<span class="sort-ic" aria-hidden="true">${stSort.k === c.k ? (stSort.dir > 0 ? '↑' : '↓') : '↕'}</span></button></th>`;
+  const cell = (c, s) => {
+    const v = c.v(s);
+    if (c.k === 'name') return `<td><div class="st-who"><span class="st-av ${s.st}" aria-hidden="true">${initials(s.name)}</span><span><b>${s.name}</b><small>${s.anexo}</small></span></div></td>`;
+    if (c.k === 'st') return `<td>${specTag(s)}</td>`;
+    if (c.k === 'vencidos') return `<td class="num">${v ? `<b class="st-venc">${v}</b>` : '0'}</td>`;
+    const txt = c.t ? hms(v) : v, live = c.t && (ST_COL(s) === c.k || c.k === 'total') && s.st !== 'desconectado';
+    return `<td class="num ${live ? 'live' : ''}">${c.strong ? `<b>${txt}</b>` : txt}</td>`;
+  };
+  const sum = c => list.reduce((n, s) => n + c.v(s), 0);
+  const foot = ST_TABLE.map(c => c.k === 'name' ? `<td><b>Total equipo</b></td>` : !c.num ? '<td></td>'
+    : `<td class="num"><b class="${c.k === 'vencidos' && sum(c) ? 'st-venc' : ''}">${c.t ? hms(sum(c)) : sum(c)}</b></td>`).join('');
+  $('#spec-table').innerHTML = !list.length ? `<div class="empty">${icon('users', 26)}<span>Sin especialistas con esta búsqueda o filtro.</span></div>`
+    : `<div class="dt-card"><table class="dt st-table"><thead><tr>${ST_TABLE.map(th).join('')}</tr></thead>
+      <tbody>${list.map(s => `<tr class="${s.st === 'desconectado' ? 'off' : ''}">${ST_TABLE.map(c => cell(c, s)).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr>${foot}</tr></tfoot></table></div>`;
+  $('#st-count').textContent = list.length === SPECS.length ? SPECS.length : `${list.length} de ${SPECS.length}`;
+}
+
+/* ---------- Navegación entre pestañas (Dashboard / Especialistas) por el # de la dirección ---------- */
+const VIEW = () => location.hash === '#especialistas' ? 'spec' : 'dash';
+function route() {
+  const v = VIEW();
+  document.body.dataset.view = v;
+  document.querySelectorAll('.sidebar nav a[data-view]').forEach(a => { const on = a.dataset.view === v; a.classList.toggle('active', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  document.title = (v === 'spec' ? 'Especialistas' : 'Dashboard ServiceDesk') + ' · Onnet';
+  if (v === 'spec') renderSpecTable();
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
 
 /* Una tasa cruza su umbral (min o max de data.js) */
 const rateBad = r => { const n = parseFloat(String(r.v).replace(',', '.')); return (r.min != null && n < r.min) || (r.max != null && n > r.max); };
@@ -1037,6 +1110,8 @@ function renderAll() {
 /* Cada segundo: contadores de tickets y barras de SLA */
 let outSig = '';
 function tick() {
+  /* Pestaña Especialistas abierta: sus tiempos corren en vivo (no se re-dibuja si se está escribiendo en la búsqueda) */
+  if (!TV && VIEW() === 'spec' && document.activeElement?.id !== 'st-q') renderSpecTable();
   /* Un asignado que vence pasa solo a "fuera de SLA" */
   if (TICKETS.filter(isLate).map(t => t.id).join() !== outSig) { renderAll(); if (mTk && modalOpen()) openTicket(mTk); return; }
   /* Detalle abierto: su reloj, barra y "vence" siguen corriendo */
@@ -1059,6 +1134,6 @@ function tick() {
 
 /* El prototipo parte sin tickets fuera de SLA: los que se acercan al límite pasan solos a rojo.
    Los de ejemplo se pueden traer de vuelta desde Simular estados. */
-initHistFilters(); toggleOutSla(true); unlockAudio(); alarmTick(); setInterval(tick, 1000);
+initHistFilters(); initSpecFilters(); route(); toggleOutSla(true); unlockAudio(); alarmTick(); setInterval(tick, 1000);
 /* La alerta revisa cada 250 ms para que la sirena se encadene sin pausas */
 setInterval(alarmTick, 250);

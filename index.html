@@ -73,7 +73,8 @@
       <b>INELCOM</b>
     </div>
     <nav aria-label="Navegación principal">
-      <a href="#" class="active" aria-current="page" title="Dashboard"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-chart"/></svg><span>Dashboard</span></a>
+      <a href="#" data-view="dash" class="active" aria-current="page" title="Dashboard"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-chart"/></svg><span>Dashboard</span></a>
+      <a href="#especialistas" data-view="spec" title="Especialistas"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-user"/></svg><span>Especialistas</span></a>
       <a href="#" title="Administrador"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-users"/></svg><span>Administrador</span></a>
       <a href="?tv=1" title="Modo TV"><svg class="ic" width="22" height="22" aria-hidden="true"><use href="#i-monitor"/></svg><span>Modo TV</span></a>
     </nav>
@@ -144,6 +145,17 @@
         <!-- Búsqueda y filtros (los arma initHistFilters en app.js) -->
         <div class="h-filters" id="hist-filters" role="search" aria-label="Filtrar historial"></div>
         <div class="h-table" id="history"></div>
+      </section>
+    </div>
+
+    <!-- ================= PESTAÑA ESPECIALISTAS (#especialistas) =================
+         Tiempos del día por especialista. La arma renderSpecTable() en app.js. -->
+    <div class="spec-view" id="spec-view">
+      <header class="header"><h1>Especialistas</h1></header>
+      <section class="card">
+        <div class="card-h"><h2><svg class="ic" width="22" height="22" style="color:var(--icon-secondary)" aria-hidden="true"><use href="#i-user"/></svg>Detalle del día <span class="count neutral" id="st-count"></span></h2><span class="st-note">Tiempos acumulados hoy · se actualiza en vivo</span></div>
+        <div class="h-filters" id="st-filters" role="search" aria-label="Filtrar especialistas"></div>
+        <div class="h-table" id="spec-table"></div>
       </section>
     </div>
   </main>
